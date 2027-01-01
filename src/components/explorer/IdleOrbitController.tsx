@@ -34,7 +34,12 @@ import {
 } from "@/lib/navigation";
 import { RENDER_FRAME_PRIORITY } from "@/lib/renderFramePriority";
 import { getSimulationDate } from "@/lib/simulationTime";
-import { applySpawnView, viewerPosition } from "@/lib/viewerState";
+import {
+  applySpawnView,
+  applyXCardOpeningView,
+  viewerPosition,
+} from "@/lib/viewerState";
+import { isXCardOpeningFrozen, xCardOpeningDate } from "@/lib/xEmbed";
 
 interface IdleOrbitControllerProps {
   yawRef: React.MutableRefObject<number>;
@@ -141,9 +146,23 @@ export function IdleOrbitController({
       return;
     }
 
-    applySpawnView();
+    const cardOpening = isXCardOpeningFrozen();
+    if (cardOpening) {
+      applyXCardOpeningView(xCardOpeningDate());
+    } else {
+      applySpawnView(getSimulationDate());
+    }
     const earth = getPlanet("earth");
-    defaultOrbitFrame(idleOrbitState.frame, earth.radius);
+    if (cardOpening) {
+      captureOrbitFrame(
+        viewerPosition,
+        getBodyHelio("earth"),
+        earth.radius,
+        idleOrbitState.frame,
+      );
+    } else {
+      defaultOrbitFrame(idleOrbitState.frame, earth.radius);
+    }
     copyFrame(idleOrbitState.frame, workFrame);
     idleOrbitState.anchorId = "earth";
     idleOrbitState.phase = 0;
@@ -186,6 +205,7 @@ export function IdleOrbitController({
     }
 
     const dt = Math.min(delta, 0.05);
+    if (isXCardOpeningFrozen()) return;
 
     if (!idleOrbitState.active) {
       if (discoveryAutopilotActive) return;

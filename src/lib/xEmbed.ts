@@ -1,10 +1,50 @@
-/** Still of the site's opening Earth view, used as the X card thumbnail. */
-export const X_CARD_THUMBNAIL = "/x-earth-thumbnail.jpg";
+/** Day-lit Earth still used as the X card thumbnail and embed poster. */
+export const X_CARD_THUMBNAIL = "/x-card-earth.jpg";
+
+/** Same FOV as the homepage Canvas camera. */
+export const X_CARD_OPENING_FOV = 55;
+
+/**
+ * Fixed UTC instant for the card / embed opening frame.
+ * 15:30 UTC puts the Americas in daylight; the camera sits on the sunward side.
+ */
+export const X_CARD_OPENING_DATE_ISO = "2026-06-21T15:30:00.000Z";
+
+/** Camera distance from Earth's center, in Earth radii. ~52% of frame height. */
+export const X_CARD_EARTH_DISTANCE_RADII = 3.35;
+
+
+export function xCardOpeningDate(): Date {
+  return new Date(X_CARD_OPENING_DATE_ISO);
+}
 
 /** True only on the X player route. The main site stays unchanged. */
 export function isXEmbedMode(): boolean {
   if (typeof window === "undefined") return false;
   return window.location.pathname === "/embed" || window.location.pathname.startsWith("/embed/");
+}
+
+/** Screenshot mode: hide overlays and hold the opening camera. */
+export function isXCardCaptureMode(): boolean {
+  if (typeof window === "undefined") return false;
+  const value = new URLSearchParams(window.location.search).get("capture");
+  return value === "1" || value === "true";
+}
+
+let openingFrozen = false;
+
+/** Hold the opening camera and clock until the poster handoff finishes. */
+export function freezeXCardOpeningView(): void {
+  openingFrozen = true;
+}
+
+export function unfreezeXCardOpeningView(): void {
+  openingFrozen = false;
+}
+
+export function isXCardOpeningFrozen(): boolean {
+  if (typeof window === "undefined") return false;
+  return openingFrozen || isXCardCaptureMode();
 }
 
 let sceneReady = false;

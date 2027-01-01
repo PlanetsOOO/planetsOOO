@@ -16,6 +16,7 @@ import {
   cameraAnglesTowardWorldPoint,
 } from "@/lib/navigation";
 import { getSimulationDate } from "@/lib/simulationTime";
+import { X_CARD_EARTH_DISTANCE_RADII } from "@/lib/xEmbed";
 
 export { cameraAnglesTowardWorldPoint };
 
@@ -44,6 +45,39 @@ export function computeSpawnView(date = getSimulationDate()) {
   );
   const { yaw, pitch } = cameraAnglesFromPosition(position, earthHelio);
   return { position, yaw, pitch, earthHelio: earthHelio.clone() };
+}
+
+/**
+ * Card / embed opening view: closer than the homepage spawn, sunward of Earth,
+ * so the day side faces the camera.
+ */
+export function computeXCardOpeningView(date = getSimulationDate()) {
+  getHeliocentricPosition("earth", 0, date, earthHelio);
+  const radius = getPlanet("earth").radius;
+  const distance = radius * X_CARD_EARTH_DISTANCE_RADII;
+  // Ephemeris maps ecliptic north to scene +Z, and the orbital plane to XY.
+  const sunward = earthHelio.clone().multiplyScalar(-1).normalize();
+  const pole = new THREE.Vector3(0, 0, 1);
+  const side = new THREE.Vector3().crossVectors(pole, sunward);
+  if (side.lengthSq() < 1e-8) side.set(1, 0, 0);
+  side.normalize();
+  // ~60° off the Sun line: about 3/4 lit, with a night limb for city lights.
+  const phase = 1.05;
+  const position = earthHelio
+    .clone()
+    .addScaledVector(sunward, distance * Math.cos(phase))
+    .addScaledVector(side, distance * Math.sin(phase))
+    .addScaledVector(pole, distance * 0.16);
+  const { yaw, pitch } = cameraAnglesFromPosition(position, earthHelio);
+  return { position, yaw, pitch, earthHelio: earthHelio.clone() };
+}
+
+export function applyXCardOpeningView(date = getSimulationDate()) {
+  const spawn = computeXCardOpeningView(date);
+  viewerPosition.copy(spawn.position);
+  initializeFloatingOriginAt(spawn.position);
+  updateCoordinateScaleMode(date);
+  return spawn;
 }
 
 /** Apply spawn near Earth (call once on client mount). */

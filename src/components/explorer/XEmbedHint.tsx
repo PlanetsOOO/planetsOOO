@@ -41,7 +41,7 @@ export function XEmbedHint() {
   if (coarse || (navigationActive && pointerInside)) return null;
 
   return (
-    <p className="pointer-events-none absolute left-3 top-3 z-30 max-w-[70%] font-mono text-[10px] leading-4 text-zinc-400">
+    <p className="pointer-events-none absolute left-3 top-3 z-30 max-w-[min(70%,28rem)] font-mono text-[10px] leading-4 text-zinc-400">
       Click, then move to look. WASD fly. ← → roll. Shift boost. Shift+F
       ludicrous. O orbits. L labels.
     </p>

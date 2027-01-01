@@ -12,7 +12,7 @@ export function XCardPreview() {
 
   return (
     <main className="min-h-screen bg-black px-4 py-8 text-zinc-200">
-      <div className="mx-auto max-w-[640px]">
+      <div className="mx-auto max-w-[960px]">
         <h1 className="text-lg text-zinc-100">Planets | Orbit Explorer</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">
           Press play to look around the solar system.
@@ -25,7 +25,7 @@ export function XCardPreview() {
         <article className="mt-6 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
           <div
             className="relative bg-[#030508]"
-            style={{ width: "100%", aspectRatio: "1 / 1" }}
+            style={{ width: "100%", aspectRatio: "16 / 9" }}
           >
             {playing ? (
               <iframe

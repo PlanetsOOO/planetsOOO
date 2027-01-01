@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  isXCardCaptureMode,
   isXEmbedSceneReady,
   subscribeXEmbedSceneReady,
   X_CARD_THUMBNAIL,
@@ -9,8 +10,13 @@ import {
 
 const FADE_MS = 500;
 
-/** Earth still shown over the X player until the 3D scene has drawn. */
+/** Homepage-opening still shown over the X player until the 3D scene has drawn. */
 export function XEmbedLoadingPoster() {
+  const capture = useSyncExternalStore(
+    () => () => {},
+    isXCardCaptureMode,
+    () => false,
+  );
   const ready = useSyncExternalStore(
     subscribeXEmbedSceneReady,
     isXEmbedSceneReady,
@@ -24,7 +30,7 @@ export function XEmbedLoadingPoster() {
     return () => window.clearTimeout(timer);
   }, [ready]);
 
-  if (gone) return null;
+  if (capture || gone) return null;
 
   return (
     <div
@@ -34,13 +40,13 @@ export function XEmbedLoadingPoster() {
         ready ? "opacity-0" : "opacity-100"
       }`}
     >
-      {/* Height-matched so Earth keeps the same size as the 3D camera's view. */}
+      {/* Same 16:9 still as twitter:image, cropped with cover at every frame size. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={X_CARD_THUMBNAIL}
         alt=""
         fetchPriority="high"
-        className="absolute left-1/2 top-0 h-full w-auto max-w-none -translate-x-1/2"
+        className="absolute inset-0 h-full w-full object-cover"
       />
     </div>
   );

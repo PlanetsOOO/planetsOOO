@@ -38,7 +38,6 @@ import {
   isOnlineMode,
 } from "@/lib/screensaverConfig";
 import { activateScreensaverScenicTour } from "@/lib/screensaverScenic";
-import { isXEmbedMode } from "@/lib/xEmbed";
 
 interface ExplorerState {
   selectedId: PlanetId | null;
@@ -140,8 +139,9 @@ export function ExplorerProvider({ children }: { children: ReactNode }) {
     useState(0);
   const [lightspeedIntensity, setLightspeedIntensity] = useState(0);
   const [lightspeedActive, setLightspeedActive] = useState(false);
-  const [showOrbits, setShowOrbits] = useState(isXEmbedMode);
-  const [showLabels, setShowLabels] = useState(isXEmbedMode);
+  // Homepage opening view starts with orbits and labels off.
+  const [showOrbits, setShowOrbits] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
   const [showConstellations, setShowConstellations] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [navigationActive, setNavigationActive] = useState(false);

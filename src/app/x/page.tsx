@@ -22,13 +22,13 @@ export const metadata: Metadata = {
   },
   other: {
     "twitter:player": `${site}/embed`,
-    "twitter:player:width": "640",
-    "twitter:player:height": "640",
+    "twitter:player:width": "1280",
+    "twitter:player:height": "720",
   },
   openGraph: {
     title: cardTitle,
     description: cardDescription,
-    images: [{ url: thumbnail, width: 1280, height: 1280, alt: "Earth" }],
+    images: [{ url: thumbnail, width: 1280, height: 720, alt: "Earth from the explorer opening view" }],
     url: `${site}/x`,
   },
 };

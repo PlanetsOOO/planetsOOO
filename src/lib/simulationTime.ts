@@ -22,3 +22,9 @@ export function getSimulationDate(): Date {
 }
 
 resetSimulationClock();
+
+/** Pin the clock so the X card and embed open on the same Earth view. */
+export function freezeSimulationClock(date: Date): void {
+  simUnixMs = date.getTime();
+  lastRealMs = Date.now();
+}
