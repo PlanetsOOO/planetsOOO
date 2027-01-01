@@ -8,16 +8,30 @@ import {
   type GuideLogAiContext,
 } from "@/lib/ai/guideLogPrompt";
 import { getSnapshotPlanet, loadNasaSnapshot } from "@/lib/nasa/snapshot";
+import {
+  clientIpFromRequest,
+  rateLimit,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 interface LogRequestBody {
   focusId: string;
   focusName: string;
   phase?: GuideLogAiContext["phase"];
+  simulationUtc?: string;
+  viewerDistanceKm?: number;
 }
 
 const VALID_PLANET_IDS = new Set(PLANETS.map((p) => p.id));
 
 export async function POST(request: Request) {
+  const limited = rateLimit({
+    key: `ai:log:${clientIpFromRequest(request)}`,
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) return rateLimitResponse(limited.retryAfterSec);
+
   const apiKey = process.env.XAI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -67,10 +81,17 @@ export async function POST(request: Request) {
 
   const model = process.env.XAI_MODEL ?? "grok-4-20-non-reasoning";
   const baseUrl = process.env.XAI_BASE_URL ?? "https://api.x.ai/v1";
+  const simulationUtc = body.simulationUtc?.trim().slice(0, 40) || null;
+  const viewerDistanceKm =
+    typeof body.viewerDistanceKm === "number" && Number.isFinite(body.viewerDistanceKm)
+      ? body.viewerDistanceKm
+      : null;
   const userMessage = buildGuideLogUserMessage({
     focusId,
     focusName,
     phase: body.phase,
+    simulationUtc,
+    viewerDistanceKm,
     nasa,
   });
 
@@ -93,9 +114,8 @@ export async function POST(request: Request) {
     });
 
     if (!res.ok) {
-      const detail = await res.text();
       return NextResponse.json(
-        { error: "xAI request failed", status: res.status, detail },
+        { error: "xAI request failed", status: res.status },
         { status: 502 },
       );
     }

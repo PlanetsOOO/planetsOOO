@@ -8,12 +8,19 @@ Rules:
 - Each line under 78 characters.
 - Use only facts from provided DATA; do not invent precise numbers.
 - One interesting fact per line when possible.
-- No navigation instructions unless asked (this is a passive log).`;
+- No navigation instructions. This is a passive lesson, not a flight manual.
+- During a dwell, teach the body in view using only DATA and the simulation facts given in the user message.`;
+
+export function isGuideDwellPhase(phase: GuideLogPhase | undefined): boolean {
+  return phase === "orbit" || phase === "route-orbit";
+}
 
 export interface GuideLogAiContext {
   focusId: string;
   focusName: string;
   phase?: GuideLogPhase;
+  simulationUtc?: string | null;
+  viewerDistanceKm?: number | null;
   nasa?: Pick<
     NasaPlanetRecord,
     | "description"
@@ -33,6 +40,14 @@ export function buildGuideLogUserMessage(context: GuideLogAiContext): string {
   ];
   if (context.phase && context.phase !== "idle") {
     lines.push(`Viewer phase: ${context.phase}`);
+  }
+  if (context.simulationUtc) {
+    lines.push(`Simulation UTC: ${context.simulationUtc}`);
+  }
+  if (context.viewerDistanceKm != null && Number.isFinite(context.viewerDistanceKm)) {
+    lines.push(
+      `Viewer distance km: ${Math.round(context.viewerDistanceKm).toLocaleString()}`,
+    );
   }
 
   const nasa = context.nasa;
@@ -56,7 +71,13 @@ export function buildGuideLogUserMessage(context: GuideLogAiContext): string {
     lines.push("DATA: (none — use one widely known public fact, no numbers unless certain)");
   }
 
-  lines.push("Write 2–3 HUD lines now.");
+  if (isGuideDwellPhase(context.phase)) {
+    lines.push(
+      "The viewer is dwelling on this body. Write 2–3 teaching lines from DATA and the simulation facts above. Do not estimate missing numbers. No flight instructions.",
+    );
+  } else {
+    lines.push("Write 2–3 HUD lines now.");
+  }
   return lines.join("\n");
 }
 

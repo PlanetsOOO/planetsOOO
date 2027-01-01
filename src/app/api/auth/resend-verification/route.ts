@@ -3,6 +3,7 @@ import {
   buildVerifyEmailUrl,
   isEmailVerified,
   issueEmailVerification,
+  publicVerificationResponse,
 } from "@/lib/auth/emailVerification";
 import { sendVerificationEmail } from "@/lib/auth/sendEmail";
 import { getUserByEmail } from "@/lib/entitlements/store";
@@ -48,13 +49,10 @@ export async function POST(request: Request) {
   const issued = await issueEmailVerification(user);
   const verifyUrl = buildVerifyEmailUrl(issued.token);
   const mail = await sendVerificationEmail(user.email, verifyUrl);
+  const verification = publicVerificationResponse(mail, verifyUrl);
 
   return NextResponse.json({
     ok: true,
-    emailSent: mail.sent,
-    ...(mail.sent ? {} : { verifyUrl }),
-    message: mail.sent
-      ? "Check your email for a verification link."
-      : "Verify your email with the link below.",
+    ...verification,
   });
 }

@@ -5,13 +5,13 @@ const DEFAULTS = {
   siteUrl: "https://www.planets.ooo/",
   displayIds: [],
   allowMultipleDisplays: false,
-  plan: "basic",
+  plan: "premium",
   flightKey: "Backquote",
   exitKey: "Backquote",
   closeOnActive: false,
 };
 
-// Dev-only Premium bypass; package-extension.mjs sets false in store zips.
+// Legacy flag (store packaging still flips it). Flight is free for all installs.
 const ALLOW_ADMIN_PREMIUM_OVERRIDE = true;
 
 const form = document.getElementById("settings");
@@ -24,7 +24,6 @@ const flightSectionEl = document.getElementById("flightSection");
 const flightKeyEl = document.getElementById("flightKey");
 const exitKeyEl = document.getElementById("exitKey");
 const closeOnActiveEl = document.getElementById("closeOnActive");
-const premiumLinkEl = document.getElementById("premiumLink");
 const premiumStatusEl = document.getElementById("premiumStatus");
 const accountNoticeEl = document.getElementById("accountNotice");
 const accountLinkEl = document.getElementById("accountLink");
@@ -37,17 +36,6 @@ let currentPlan = DEFAULTS.plan;
 
 if (legalYearEl) {
   legalYearEl.textContent = String(new Date().getFullYear());
-}
-
-async function updatePremiumLink() {
-  if (!premiumLinkEl) return;
-  const installId = await getPremiumInstallId();
-  const chromeGaiaId = await getChromeGaiaId();
-  const url = new URL("/premium", DEFAULTS.siteUrl);
-  url.searchParams.set("extensionId", chrome.runtime.id);
-  url.searchParams.set("installId", installId);
-  if (chromeGaiaId) url.searchParams.set("chromeGaiaId", chromeGaiaId);
-  premiumLinkEl.href = url.toString();
 }
 
 async function updateAccountLinks() {
@@ -126,34 +114,18 @@ function selectedDisplayIds() {
   ).map((input) => input.value);
 }
 
-function isPremium(settings) {
-  return settings.plan === "premium";
-}
-
-function applyPlanState(settings) {
-  const premium = isPremium(settings);
-  flightSectionEl.classList.toggle("is-basic", !premium);
-  flightKeyEl.disabled = !premium;
-  exitKeyEl.disabled = !premium;
-  if (accountNoticeEl) accountNoticeEl.hidden = !premium;
+function applyPlanState() {
+  // Full flight is standard — never gate controls behind a paid plan.
+  flightSectionEl.classList.remove("is-basic");
+  flightKeyEl.disabled = false;
+  exitKeyEl.disabled = false;
+  if (accountNoticeEl) accountNoticeEl.hidden = false;
 }
 
 async function loadSettings() {
   const settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
-  const local = await chrome.storage.local.get(
-    ALLOW_ADMIN_PREMIUM_OVERRIDE
-      ? { adminPremiumOverride: false, premiumEntitlement: "" }
-      : { premiumEntitlement: "" },
-  );
   const displays = await getDisplays();
-  const hasEntitlement =
-    typeof local.premiumEntitlement === "string" &&
-    local.premiumEntitlement.length > 0;
-  currentPlan =
-    (ALLOW_ADMIN_PREMIUM_OVERRIDE && local.adminPremiumOverride) ||
-    (settings.plan === "premium" && hasEntitlement)
-      ? "premium"
-      : "basic";
+  currentPlan = "premium";
 
   enabledEl.checked = settings.enabled;
   idleMinutesEl.value = String(settings.idleMinutes);
@@ -163,7 +135,7 @@ async function loadSettings() {
   flightKeyEl.value = settings.flightKey;
   exitKeyEl.value = settings.exitKey || settings.flightKey;
   closeOnActiveEl.checked = settings.closeOnActive;
-  applyPlanState({ ...settings, plan: currentPlan });
+  applyPlanState();
 }
 
 async function saveSettings() {
@@ -226,56 +198,6 @@ closeBtn.addEventListener("click", () => {
   window.close();
 });
 
-premiumLinkEl?.addEventListener("click", async (event) => {
-  event.preventDefault();
-  try {
-    await updatePremiumLink();
-    // Premium click is the only intentional OAuth moment: restore if owned,
-    // otherwise open checkout (consent may appear once for this extension).
-    setPremiumStatus("Checking Premium…", "muted");
-    let restoreResult = null;
-    try {
-      restoreResult = await chrome.runtime.sendMessage({
-        type: "restore-premium",
-        interactive: true,
-      });
-    } catch {
-      // Service worker may not be ready yet.
-    }
-    await loadSettings();
-    if (restoreResult?.restored || currentPlan === "premium") {
-      const status = premiumStatusMessage(currentPlan, restoreResult);
-      setPremiumStatus(status.text, status.tone);
-      return;
-    }
-
-    const chromeGaiaId = await getChromeGaiaId();
-    if (!chromeGaiaId) {
-      setPremiumStatus("Sign into Chrome to purchase Premium.", "warn");
-      return;
-    }
-    const result = await chrome.runtime.sendMessage({
-      type: "open-premium-checkout",
-      url: premiumLinkEl.href,
-    });
-    if (!result?.ok) {
-      setPremiumStatus(result?.error ?? "Unable to open Premium.", "warn");
-      return;
-    }
-    setPremiumStatus(
-      restoreResult?.needsAuth
-        ? "Complete Chrome access if prompted, then finish checkout."
-        : "Complete checkout to unlock flight on this install.",
-      "muted",
-    );
-  } catch (err) {
-    setPremiumStatus(
-      err instanceof Error ? err.message : "Unable to open Premium.",
-      "warn",
-    );
-  }
-});
-
 function setPremiumStatus(message, tone = "ok") {
   if (!premiumStatusEl) return;
   if (!message) {
@@ -290,50 +212,10 @@ function setPremiumStatus(message, tone = "ok") {
   premiumStatusEl.classList.toggle("is-muted", tone === "muted");
 }
 
-function premiumStatusMessage(plan, restoreResult) {
-  if (restoreResult?.restored) {
-    return { text: "Premium restored for this Chrome install.", tone: "ok" };
-  }
-  if (plan === "premium") {
-    return { text: "Premium active on this install.", tone: "ok" };
-  }
-  if (restoreResult?.error === "No Premium purchase found for this Chrome profile.") {
-    return {
-      text: "No Premium purchase on this Chrome profile.",
-      tone: "muted",
-    };
-  }
-  if (restoreResult?.needsAuth) {
-    return {
-      text: "Premium unlocks after purchase. Reinstalls restore when you open Premium.",
-      tone: "muted",
-    };
-  }
-  if (restoreResult?.ok === false && restoreResult?.error) {
-    return { text: restoreResult.error, tone: "warn" };
-  }
-  return {
-    text: "Purchase Premium to unlock flight. Reinstalls restore automatically when possible.",
-    tone: "muted",
-  };
-}
-
-async function refreshPremiumStatus() {
-  let restoreResult = null;
-  try {
-    // Silent only — never open Google consent on popup open / install.
-    restoreResult = await chrome.runtime.sendMessage({
-      type: "restore-premium",
-      interactive: false,
-    });
-  } catch {
-    // Popup may open before the service worker is ready.
-  }
+async function refreshFlightStatus() {
   await loadSettings();
-  const status = premiumStatusMessage(currentPlan, restoreResult);
-  setPremiumStatus(status.text, status.tone);
+  setPremiumStatus("Full flight included with this extension.", "ok");
 }
 
-void updatePremiumLink();
 void updateAccountLinks();
-void refreshPremiumStatus();
+void refreshFlightStatus();

@@ -7,8 +7,7 @@ import { ExtensionLinkAnchor } from "./ExtensionLinkAnchor";
 import { isExtensionPackaged } from "@/lib/screensaverConfig";
 
 export function MultiplayerHud() {
-  const { enabled, access, room, createRoom, leaveRoom, joinPublicRoom } =
-    useMultiplayer();
+  const { enabled, access, room, leaveRoom, joinPublicRoom } = useMultiplayer();
   const [rooms, setRooms] = useState<Array<{ id: string; name: string }>>([]);
   const [error, setError] = useState("");
 
@@ -45,13 +44,13 @@ export function MultiplayerHud() {
           <Link href="/account" className="text-sky-200 hover:text-sky-100">
             Account
           </Link>
-          {isExtensionPackaged() ? (
-            <ExtensionLinkAnchor />
-          ) : null}
+          {isExtensionPackaged() ? <ExtensionLinkAnchor /> : null}
         </div>
       </div>
     );
   }
+
+  if (!room && rooms.length === 0) return null;
 
   return (
     <div className="fixed bottom-5 left-5 z-40 max-w-sm rounded-xl border border-white/10 bg-black/70 p-4 backdrop-blur-md">
@@ -75,62 +74,28 @@ export function MultiplayerHud() {
           </button>
         </>
       ) : (
-        <>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                void createRoom("Public lobby", "public").catch((err) => {
-                  setError(
-                    err instanceof Error ? err.message : "Unable to create room.",
-                  );
-                });
-              }}
-              className="rounded-md bg-sky-500/20 px-3 py-1.5 text-xs text-sky-100 ring-1 ring-sky-300/30"
-            >
-              Create public room
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                void createRoom("Invite room", "invite").catch((err) => {
-                  setError(
-                    err instanceof Error ? err.message : "Unable to create room.",
-                  );
-                });
-              }}
-              className="rounded-md px-3 py-1.5 text-xs text-zinc-300 ring-1 ring-white/10"
-            >
-              Create invite room
-            </button>
-          </div>
-          {rooms.length > 0 ? (
-            <ul className="mt-3 space-y-1 text-xs text-zinc-400">
-              {rooms.slice(0, 5).map((entry) => (
-                <li key={entry.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError("");
-                      void joinPublicRoom(entry.id).catch((err) => {
-                        setError(
-                          err instanceof Error
-                            ? err.message
-                            : "Unable to join room.",
-                        );
-                      });
-                    }}
-                    className="hover:text-zinc-200"
-                  >
-                    Join {entry.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </>
+        <ul className="mt-3 space-y-1 text-xs text-zinc-400">
+          {rooms.slice(0, 5).map((entry) => (
+            <li key={entry.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  void joinPublicRoom(entry.id).catch((err) => {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Unable to join room.",
+                    );
+                  });
+                }}
+                className="hover:text-zinc-200"
+              >
+                Join {entry.name}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {error ? <p className="mt-3 text-xs text-rose-300">{error}</p> : null}
     </div>

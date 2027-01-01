@@ -1,5 +1,11 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
+export {
+  assertPasswordLength,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+} from "@/lib/auth/passwordPolicy";
+
 const KEY_LENGTH = 64;
 
 export function hashPassword(password: string, salt?: string): {

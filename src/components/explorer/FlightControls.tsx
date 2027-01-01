@@ -6,6 +6,14 @@ import * as THREE from "three";
 import { unitsPerSecToKmPerSec } from "@/data/astronomy";
 import { useExplorer } from "@/context/ExplorerContext";
 import {
+  EMBED_EDGE_HOLD_MS,
+  EMBED_EDGE_LOOK_PX,
+  embedEdgeStrengths,
+  isXEmbedMode,
+  X_EMBED_TILT_RATE,
+  xEmbedTilt,
+} from "@/lib/xEmbed";
+import {
   applyCoastDrag,
   applyFullBrake,
   BASE_MAX_SPEED,
@@ -33,17 +41,53 @@ import {
   warpTargetFov,
 } from "@/lib/lightspeed";
 import {
+  applyLocalLookDelta,
+  applyLocalRollDelta,
+  applyOrientationToCamera,
+  eulerFromOrientation,
+  horizonBankFromOrientation,
+  localFlightAxes,
+  orientationFromEuler,
+} from "@/lib/flightOrientation";
+import {
+  applyEarthAtmosphereEntry,
+  blendOrientationToSurfaceHorizon,
+  earthFlightRegimeState,
+  earthInJetFlight,
+  earthJetMaxSpeed,
+  earthRegimeBlocksWarp,
+  earthSurfaceHorizonAxes,
+  enforceEarthSurfaceFloor,
+  settleEarthJetSpeed,
+  tickEarthFlightRegime,
+} from "@/lib/earth/earthFlightRegime";
+import {
   applyCameraAngles,
   applyPovLookDelta,
   CAMERA_ROLL_SPEED,
-  directionFromAngles,
-  rightFromAngles,
 } from "@/lib/navigation";
 import { markIdleOrbitUserActivity, idleOrbitState } from "@/lib/idleOrbitState";
 import { discoveryAutopilotState, markDiscoveryPovActivity } from "@/lib/discoveryAutopilot";
 import { flightReticleState } from "@/lib/flightReticleState";
 import { isExtensionPackaged, isExtensionScreensaverFlight, isOnlineMode } from "@/lib/screensaverConfig";
 import { ONLINE_FLIGHT_FEEL } from "@/lib/online/flightFeel";
+import {
+  resetOnlineCollisionState,
+  resolveOnlineBodyCollision,
+} from "@/lib/online/collision";
+import {
+  resetOnlineHazardCollisionState,
+  resolveOnlineHazardCollision,
+} from "@/lib/online/hazardCollision";
+import {
+  tickOnlineWarpFuel,
+} from "@/lib/online/warpFuel";
+import { onlineFlightTelemetry } from "@/lib/online/telemetry";
+import {
+  applyApproachSpeedGovernor,
+  approachGovernorState,
+  tickApproachGovernor,
+} from "@/lib/approachGovernor";
 import { RENDER_FRAME_PRIORITY } from "@/lib/renderFramePriority";
 import { viewerPosition } from "@/lib/viewerState";
 import { lightspeedState, resetLightspeedState } from "@/lib/warpState";
@@ -72,7 +116,32 @@ function clampPitch(pitch: number): number {
   return THREE.MathUtils.clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT);
 }
 
-function applyLookDelta(
+function syncEulerFromOrientation(
+  orientation: THREE.Quaternion,
+  yawRef: React.MutableRefObject<number>,
+  pitchRef: React.MutableRefObject<number>,
+  rollRef: React.MutableRefObject<number>,
+): void {
+  const next = eulerFromOrientation(orientation);
+  yawRef.current = next.yaw;
+  pitchRef.current = next.pitch;
+  rollRef.current = next.roll;
+}
+
+function applySixDofLookDelta(
+  deltaX: number,
+  deltaY: number,
+  sensitivity: number,
+  orientation: THREE.Quaternion,
+  yawRef: React.MutableRefObject<number>,
+  pitchRef: React.MutableRefObject<number>,
+  rollRef: React.MutableRefObject<number>,
+): void {
+  applyLocalLookDelta(orientation, deltaX, deltaY, sensitivity);
+  syncEulerFromOrientation(orientation, yawRef, pitchRef, rollRef);
+}
+
+function applyScenicLookDelta(
   deltaX: number,
   deltaY: number,
   sensitivity: number,
@@ -171,6 +240,8 @@ export function FlightControls({
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
   const up = useRef(new THREE.Vector3(0, 1, 0));
+  const orientation = useRef(new THREE.Quaternion());
+  const sixDofRef = useRef(false);
   const keys = useRef(new Set<string>());
   const throttleSmoothed = useRef(0);
   const lightspeedSpool = useRef(0);
@@ -178,6 +249,10 @@ export function FlightControls({
   const lightspeedReport = useRef(0);
   const routeDragLook = useRef(false);
   const discoveryOrbitDragLook = useRef(false);
+  const embedPointerInside = useRef(false);
+  const embedPointer = useRef({ x: 0, y: 0 });
+  const embedEdgeHold = useRef({ x: 0, y: 0, until: 0 });
+  const warpHoldOff = useRef(false);
 
   useEffect(() => {
     travelSpeedRef.current = travelSpeed;
@@ -196,6 +271,33 @@ export function FlightControls({
 
   useEffect(() => {
     const el = gl.domElement;
+
+    const applyLook = (
+      deltaX: number,
+      deltaY: number,
+      sensitivity: number,
+    ) => {
+      if (sixDofRef.current) {
+        applySixDofLookDelta(
+          deltaX,
+          deltaY,
+          sensitivity,
+          orientation.current,
+          yawRef,
+          pitchRef,
+          rollRef,
+        );
+        return;
+      }
+      applyScenicLookDelta(
+        deltaX,
+        deltaY,
+        sensitivity,
+        yawRef,
+        pitchRef,
+        rollRef.current,
+      );
+    };
 
     const trackKey = (key: string, down: boolean) => {
       syncKey(keys.current, key, down);
@@ -274,12 +376,21 @@ export function FlightControls({
         return;
       }
 
-      const rollKey = key === "arrowleft" || key === "arrowright";
+      const rollKey =
+        key === "arrowleft" ||
+        key === "arrowright" ||
+        key === "q" ||
+        key === "c";
       const pointerLocked = document.pointerLockElement === el;
       const canRoll =
         discoveryActiveRef.current ||
-        (pointerLocked && navigationActiveRef.current);
+        (pointerLocked && navigationActiveRef.current) ||
+        isXEmbedMode();
       if (rollKey && canRoll) {
+        if (isXEmbedMode() && !navigationActiveRef.current) {
+          navigationActiveRef.current = true;
+          setNavigationActive(true);
+        }
         if (discoveryActiveRef.current) {
           // Roll banks the view only — do not mark POV override or focus drifts off-target.
           markScenicChromeActivity();
@@ -293,6 +404,21 @@ export function FlightControls({
 
       if (mobileTouchState.enabled) {
         trackKey(key, true);
+        return;
+      }
+
+      const embedFlight = isXEmbedMode();
+      if (embedFlight && ["w", "a", "s", "d", " ", "shift", "f"].includes(key)) {
+        if (!navigationActiveRef.current) {
+          navigationActiveRef.current = true;
+          setNavigationActive(true);
+        }
+        markIdleOrbitUserActivity();
+        trackKey(key, true);
+        if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+          trackKey("shift", true);
+        }
+        e.preventDefault();
         return;
       }
 
@@ -338,6 +464,14 @@ export function FlightControls({
         if (discoveryOrbit) discoveryOrbitDragLook.current = true;
         return;
       }
+      if (isXEmbedMode() && e.button === 0) {
+        navigationActiveRef.current = true;
+        setNavigationActive(true);
+        markIdleOrbitUserActivity();
+        el.tabIndex = 0;
+        el.focus();
+        return;
+      }
       if (document.pointerLockElement !== el) return;
       if (e.button !== 0) return;
       markFlightReticleActivity();
@@ -353,6 +487,13 @@ export function FlightControls({
 
     const onClick = () => {
       if (mobileTouchState.enabled) return;
+      if (isXEmbedMode()) {
+        navigationActiveRef.current = true;
+        setNavigationActive(true);
+        el.tabIndex = 0;
+        el.focus();
+        return;
+      }
       const routeTrip = routeActiveRef.current && autoNavigatingRef.current;
       const extensionFlight = isExtensionScreensaverFlight(
         navigationActiveRef.current,
@@ -375,16 +516,30 @@ export function FlightControls({
         setNavigationActive(locked);
       }
       if (!locked) {
+        sixDofRef.current = false;
         keys.current.clear();
         clearInputKeys();
         resetLightspeedState();
         lightspeedSpool.current = 0;
+        warpHoldOff.current = false;
         setLightspeedActive(false);
         setLightspeedIntensity(0);
+      } else {
+        orientationFromEuler(
+          orientation.current,
+          yawRef.current,
+          pitchRef.current,
+          rollRef.current,
+        );
+        sixDofRef.current = true;
       }
     };
 
     const onMouseMove = (e: MouseEvent) => {
+      if (isXEmbedMode()) {
+        embedPointer.current.x = e.clientX;
+        embedPointer.current.y = e.clientY;
+      }
       const routeTrip = routeActiveRef.current && autoNavigatingRef.current;
       const discoveryOrbit =
         discoveryActiveRef.current &&
@@ -393,16 +548,22 @@ export function FlightControls({
       const extensionFlight = isExtensionScreensaverFlight(
         navigationActiveRef.current,
       );
+      const embedHoverLook =
+        isXEmbedMode() &&
+        navigationActiveRef.current &&
+        embedPointerInside.current &&
+        !mobileTouchState.enabled;
       const canLook =
         pointerLocked ||
         (routeTrip && routeDragLook.current) ||
-        (discoveryOrbit && discoveryOrbitDragLook.current);
+        (discoveryOrbit && discoveryOrbitDragLook.current) ||
+        embedHoverLook;
 
       if (autoNavigatingRef.current && !routeTrip && !extensionFlight) return;
       if (!canLook) return;
 
       if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) {
-        if (pointerLocked) {
+        if (pointerLocked || isXEmbedMode()) {
           markFlightReticleActivity();
         }
         if (discoveryOrbit) {
@@ -412,14 +573,40 @@ export function FlightControls({
           markIdleOrbitUserActivity();
         }
       }
-      applyLookDelta(
+      applyLook(
         e.movementX,
         e.movementY,
         lookSensitivity(),
-        yawRef,
-        pitchRef,
-        rollRef.current,
       );
+    };
+
+    const onEmbedPointerEnter = (e: MouseEvent) => {
+      embedPointerInside.current = true;
+      embedPointer.current.x = e.clientX;
+      embedPointer.current.y = e.clientY;
+      embedEdgeHold.current.until = 0;
+    };
+
+    const onEmbedPointerLeave = (e: MouseEvent) => {
+      embedPointer.current.x = e.clientX;
+      embedPointer.current.y = e.clientY;
+      const rect = el.getBoundingClientRect();
+      const edge = embedEdgeStrengths(
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        rect.width,
+        rect.height,
+      );
+      embedPointerInside.current = false;
+      if (edge.x !== 0 || edge.y !== 0) {
+        embedEdgeHold.current = {
+          x: edge.x,
+          y: edge.y,
+          until: performance.now() + EMBED_EDGE_HOLD_MS,
+        };
+        return;
+      }
+      embedEdgeHold.current.until = 0;
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -436,7 +623,8 @@ export function FlightControls({
       const canLook =
         pointerLocked ||
         (routeTrip && routeDragLook.current) ||
-        (discoveryOrbit && discoveryOrbitDragLook.current);
+        (discoveryOrbit && discoveryOrbitDragLook.current) ||
+        isXEmbedMode();
 
       if (autoNavigatingRef.current && !routeTrip && !extensionFlight) return;
       if (!canLook) return;
@@ -457,13 +645,10 @@ export function FlightControls({
         markIdleOrbitUserActivity();
       }
 
-      applyLookDelta(
+      applyLook(
         e.deltaX,
         e.deltaY,
         WHEEL_LOOK_SENSITIVITY,
-        yawRef,
-        pitchRef,
-        rollRef.current,
       );
     };
 
@@ -475,6 +660,8 @@ export function FlightControls({
     el.addEventListener("wheel", onWheel, { passive: false });
     document.addEventListener("mousemove", onMouseMove);
     document.addEventListener("pointerlockchange", onPointerLockChange);
+    el.addEventListener("mouseenter", onEmbedPointerEnter);
+    el.addEventListener("mouseleave", onEmbedPointerLeave);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
@@ -485,6 +672,8 @@ export function FlightControls({
       el.removeEventListener("wheel", onWheel);
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("pointerlockchange", onPointerLockChange);
+      el.removeEventListener("mouseenter", onEmbedPointerEnter);
+      el.removeEventListener("mouseleave", onEmbedPointerLeave);
     };
   }, [
     gl,
@@ -511,27 +700,81 @@ export function FlightControls({
     const dt = Math.min(delta, 0.05);
     const el = gl.domElement;
     const pointerLocked = document.pointerLockElement === el;
-    const canRoll =
-      discoveryAutopilotActive ||
-      (pointerLocked && navigationActiveRef.current);
-
-    if (canRoll) {
-      const roll = rollSpeed();
-      if (keys.current.has("arrowleft")) {
-        rollRef.current += roll * dt;
-      }
-      if (keys.current.has("arrowright")) {
-        rollRef.current -= roll * dt;
-      }
-    }
-
+    const embedFlight = isXEmbedMode() && navigationActiveRef.current;
     const routeTrip = routeActive && autoNavigating;
     const discoveryPhase = discoveryAutopilotState.phase;
     const discoveryHandoff =
       discoveryAutopilotActive &&
       (discoveryPhase === "orbit" || discoveryPhase === "depart");
+    const mobileFlight = isMobileFlightActive();
+    const inFlightMode =
+      (pointerLocked && navigationActiveRef.current) ||
+      mobileFlight ||
+      embedFlight;
+    const wantSixDof =
+      inFlightMode &&
+      !discoveryHandoff &&
+      !(idleOrbitState.active && !onlineCraftActive()) &&
+      !(autoNavigating && !routeTrip) &&
+      !routeTrip;
 
-    if (discoveryHandoff) {
+    if (wantSixDof && !sixDofRef.current) {
+      orientationFromEuler(
+        orientation.current,
+        yawRef.current,
+        pitchRef.current,
+        rollRef.current,
+      );
+      sixDofRef.current = true;
+    } else if (!wantSixDof) {
+      sixDofRef.current = false;
+    }
+
+    const canRoll =
+      discoveryAutopilotActive ||
+      (pointerLocked && navigationActiveRef.current) ||
+      mobileFlight ||
+      embedFlight;
+
+    if (canRoll) {
+      const roll = rollSpeed();
+      let rollDelta = 0;
+      if (keys.current.has("arrowleft") || keys.current.has("q")) {
+        rollDelta += roll * dt;
+      }
+      if (keys.current.has("arrowright") || keys.current.has("c")) {
+        rollDelta -= roll * dt;
+      }
+      if (rollDelta !== 0) {
+        if (sixDofRef.current) {
+          applyLocalRollDelta(orientation.current, rollDelta);
+          syncEulerFromOrientation(
+            orientation.current,
+            yawRef,
+            pitchRef,
+            rollRef,
+          );
+        } else {
+          rollRef.current += rollDelta;
+        }
+      }
+    }
+
+    if (
+      mobileFlight &&
+      (discoveryAutopilotState.searchFocusLocked ||
+        discoveryActiveRef.current) &&
+      (mobileTouchState.thrustX !== 0 ||
+        mobileTouchState.thrustY !== 0 ||
+        mobileTouchState.braking ||
+        mobileTouchState.speedTier > 0)
+    ) {
+      interruptExtensionFlightTransit();
+      discoveryActiveRef.current = false;
+      autoNavigatingRef.current = false;
+    }
+
+    if (discoveryHandoff && discoveryActiveRef.current) {
       velocity.current.set(0, 0, 0);
       acceleration.current.set(0, 0, 0);
       flightRef.current.velocity.set(0, 0, 0);
@@ -546,7 +789,7 @@ export function FlightControls({
       return;
     }
 
-    if (autoNavigating && !routeTrip) {
+    if (autoNavigating && autoNavigatingRef.current && !routeTrip) {
       velocity.current.copy(flightRef.current.velocity);
       acceleration.current.copy(flightRef.current.acceleration);
       return;
@@ -564,8 +807,6 @@ export function FlightControls({
       return;
     }
 
-    const mobileFlight = isMobileFlightActive();
-
     if (
       mobileFlight &&
       (mobileTouchState.thrustX !== 0 ||
@@ -576,7 +817,7 @@ export function FlightControls({
       markIdleOrbitUserActivity();
     }
 
-    if (idleOrbitState.active) {
+    if (idleOrbitState.active && !onlineCraftActive()) {
       velocity.current.set(0, 0, 0);
       acceleration.current.set(0, 0, 0);
       flightRef.current.velocity.set(0, 0, 0);
@@ -591,33 +832,175 @@ export function FlightControls({
       const ldx = mobileTouchState.lookDx;
       const ldy = mobileTouchState.lookDy;
       if (ldx !== 0 || ldy !== 0) {
-        applyLookDelta(
-          ldx,
-          ldy,
-          MOBILE_LOOK_SENSITIVITY,
-          yawRef,
-          pitchRef,
-          rollRef.current,
-        );
+        if (sixDofRef.current) {
+          applySixDofLookDelta(
+            ldx,
+            ldy,
+            MOBILE_LOOK_SENSITIVITY,
+            orientation.current,
+            yawRef,
+            pitchRef,
+            rollRef,
+          );
+        } else {
+          applyScenicLookDelta(
+            ldx,
+            ldy,
+            MOBILE_LOOK_SENSITIVITY,
+            yawRef,
+            pitchRef,
+            rollRef.current,
+          );
+        }
         mobileTouchState.lookDx = 0;
         mobileTouchState.lookDy = 0;
         markFlightReticleActivity();
       }
     }
 
-    directionFromAngles(
-      yawRef.current,
-      pitchRef.current,
-      forward.current,
-    );
-    rightFromAngles(
-      yawRef.current,
-      pitchRef.current,
-      0,
-      right.current,
-    );
+    if (embedFlight && (xEmbedTilt.x !== 0 || xEmbedTilt.y !== 0)) {
+      const tiltStep = X_EMBED_TILT_RATE * dt;
+      if (sixDofRef.current) {
+        applySixDofLookDelta(
+          xEmbedTilt.x,
+          xEmbedTilt.y,
+          tiltStep,
+          orientation.current,
+          yawRef,
+          pitchRef,
+          rollRef,
+        );
+      } else {
+        applyScenicLookDelta(
+          xEmbedTilt.x,
+          xEmbedTilt.y,
+          tiltStep,
+          yawRef,
+          pitchRef,
+          rollRef.current,
+        );
+      }
+    }
 
-    const k = pointerLocked ? keys.current : new Set<string>();
+    if (
+      isXEmbedMode() &&
+      navigationActiveRef.current &&
+      !mobileTouchState.enabled
+    ) {
+      let edgeX = 0;
+      let edgeY = 0;
+      if (embedPointerInside.current) {
+        const rect = el.getBoundingClientRect();
+        const edge = embedEdgeStrengths(
+          embedPointer.current.x - rect.left,
+          embedPointer.current.y - rect.top,
+          rect.width,
+          rect.height,
+        );
+        edgeX = edge.x;
+        edgeY = edge.y;
+      } else if (performance.now() < embedEdgeHold.current.until) {
+        edgeX = embedEdgeHold.current.x;
+        edgeY = embedEdgeHold.current.y;
+      }
+      if (edgeX !== 0 || edgeY !== 0) {
+        const dx = edgeX * EMBED_EDGE_LOOK_PX * dt * 60;
+        const dy = edgeY * EMBED_EDGE_LOOK_PX * dt * 60;
+        if (sixDofRef.current) {
+          applySixDofLookDelta(
+            dx,
+            dy,
+            lookSensitivity(),
+            orientation.current,
+            yawRef,
+            pitchRef,
+            rollRef,
+          );
+        } else {
+          applyScenicLookDelta(
+            dx,
+            dy,
+            lookSensitivity(),
+            yawRef,
+            pitchRef,
+            rollRef.current,
+          );
+        }
+      }
+    }
+
+    if (sixDofRef.current) {
+      localFlightAxes(
+        orientation.current,
+        forward.current,
+        right.current,
+        up.current,
+      );
+    } else {
+      orientationFromEuler(
+        orientation.current,
+        yawRef.current,
+        pitchRef.current,
+        rollRef.current,
+      );
+      localFlightAxes(
+        orientation.current,
+        forward.current,
+        right.current,
+        up.current,
+      );
+    }
+
+    // The X player skips approach slowdowns and Earth entry braking.
+    const approachLimits = !isXEmbedMode();
+
+    // Earth regimes: space → atmosphere entry corridor → surface.
+    const earthRegime = inFlightMode
+      ? tickEarthFlightRegime(velocity.current, dt)
+      : earthFlightRegimeState;
+    const surfaceFlight =
+      approachLimits &&
+      inFlightMode &&
+      earthRegime.regime === "surface" &&
+      earthRegime.earthCenter !== null;
+    const jetFlight =
+      approachLimits && inFlightMode && earthInJetFlight(earthRegime.regime);
+
+    if (surfaceFlight && sixDofRef.current) {
+      blendOrientationToSurfaceHorizon(
+        orientation.current,
+        earthRegime.radial,
+        forward.current,
+        dt,
+        2.8,
+      );
+      syncEulerFromOrientation(
+        orientation.current,
+        yawRef,
+        pitchRef,
+        rollRef,
+      );
+      localFlightAxes(
+        orientation.current,
+        forward.current,
+        right.current,
+        up.current,
+      );
+      earthSurfaceHorizonAxes(
+        earthRegime.radial,
+        forward.current,
+        forward.current,
+        right.current,
+        up.current,
+      );
+    }
+
+    // Touch input is merged into a copy so released controls don't stick.
+    const k = mobileFlight && embedFlight
+      ? new Set(keys.current)
+      : pointerLocked || embedFlight
+        ? keys.current
+        : new Set<string>();
     if (mobileFlight) {
       if (mobileTouchState.braking) {
         k.add(" ");
@@ -636,22 +1019,71 @@ export function FlightControls({
       }
     }
 
-    const inFlightMode =
-      (pointerLocked && navigationActiveRef.current) || mobileFlight;
     const braking = k.has(" ");
     const lightspeedForward =
-      inFlightMode && !braking && k.has("shift") && k.has("w") && !k.has("s");
-    /** Ludicrous overdrive — Shift+W plus F (100× c on top of lightspeed). */
+      inFlightMode &&
+      !jetFlight &&
+      !braking &&
+      k.has("shift") &&
+      k.has("w") &&
+      !k.has("s");
+    /** Ludicrous overdrive — Shift+W plus F (100× c on top of lightspeed). Space only. */
     const ludicrousBoost =
       lightspeedForward && k.has("f");
     const lightspeedBackward =
       inFlightMode &&
+      !jetFlight &&
       !braking &&
       k.has("shift") &&
       k.has("s") &&
       !k.has("w") &&
       !k.has("f");
-    const warpEngaged = lightspeedForward || lightspeedBackward;
+    const warpAttempted = lightspeedForward || lightspeedBackward;
+    const approaching = tickApproachGovernor(velocity.current);
+    tickEarthFlightRegime(velocity.current);
+    const governorHot =
+      approachLimits &&
+      (approaching.dropWarp ||
+        (Number.isFinite(approaching.maxClosingSpeed) &&
+          approaching.closingSpeed > approaching.maxClosingSpeed));
+    const earthBlocksWarp =
+      approachLimits && earthRegimeBlocksWarp(earthFlightRegimeState.regime);
+    const noseClosingOnBody =
+      Boolean(approaching.bodyId) &&
+      -(
+        forward.current.x * approaching.nx +
+        forward.current.y * approaching.ny +
+        forward.current.z * approaching.nz
+      ) > 0.08;
+    if (!warpAttempted) {
+      warpHoldOff.current = false;
+    } else if (governorHot || earthBlocksWarp) {
+      warpHoldOff.current = true;
+    } else if (
+      warpHoldOff.current &&
+      !noseClosingOnBody &&
+      !approaching.dropWarp &&
+      !earthBlocksWarp
+    ) {
+      warpHoldOff.current = false;
+    }
+    const warpEngaged =
+      warpAttempted && !warpHoldOff.current && !earthBlocksWarp;
+    const onlineCraft = onlineCraftActive();
+
+    // Orbit Online: F gated by warp fuel; 1× Shift+W never drains.
+    // Autopilot / label travel ticks fuel in NavigationController — do not reset here.
+    let onlineLudicrousMultiple = 1;
+    if (onlineCraft) {
+      if (inFlightMode) {
+        onlineLudicrousMultiple = tickOnlineWarpFuel(
+          dt,
+          ludicrousBoost && !approaching.dropWarp,
+        );
+      } else {
+        tickOnlineWarpFuel(dt, false);
+      }
+    }
 
     const vel = velocity.current;
     const accel = acceleration.current;
@@ -680,12 +1112,17 @@ export function FlightControls({
       if (lightspeedBackward) axis.negate();
 
       const targetSpeed = ludicrousBoost
-        ? LUDICROUS_SPEED_MAX
+        ? onlineCraft
+          ? LIGHTSPEED_MAX * onlineLudicrousMultiple
+          : LUDICROUS_SPEED_MAX
         : LIGHTSPEED_MAX;
-      const spoolRate = ludicrousBoost ? LUDICROUS_ACCEL : LIGHTSPEED_ACCEL;
+      const spoolRate =
+        ludicrousBoost && (!onlineCraft || onlineLudicrousMultiple > 1.5)
+          ? LUDICROUS_ACCEL
+          : LIGHTSPEED_ACCEL;
 
-      const signedSpeed = vel.dot(axis);
-      const speedAbs = Math.abs(signedSpeed);
+      // Keep cruise speed while looking around; warp already steers along the nose.
+      const speedAbs = vel.length();
       const nextSpeed = THREE.MathUtils.lerp(
         speedAbs,
         targetSpeed,
@@ -696,33 +1133,64 @@ export function FlightControls({
 
       newSpeed = nextSpeed;
       kmPerSec = unitsPerSecToKmPerSec(newSpeed);
-      intensity = ludicrousBoost
-        ? ludicrousIntensity(newSpeed)
-        : lightspeedIntensity(newSpeed);
+      const onlineOverdrive =
+        onlineCraft && ludicrousBoost && onlineLudicrousMultiple > 1.5;
+      const classicOverdrive = !onlineCraft && ludicrousBoost;
+      intensity =
+        onlineOverdrive || classicOverdrive
+          ? ludicrousIntensity(newSpeed)
+          : lightspeedIntensity(newSpeed);
       lightspeedSpool.current = intensity;
 
       lightspeedState.active = true;
       lightspeedState.intensity = intensity;
-      lightspeedState.ludicrous =
-        ludicrousBoost && newSpeed >= LIGHTSPEED_MAX * 0.95;
+      lightspeedState.ludicrous = onlineCraft
+        ? onlineOverdrive &&
+          onlineLudicrousMultiple >= 95 &&
+          newSpeed >= LIGHTSPEED_MAX * 0.95
+        : classicOverdrive && newSpeed >= LIGHTSPEED_MAX * 0.95;
       flightRef.current.lightspeedActive = true;
       flightRef.current.lightspeedIntensity = intensity;
+    } else if (
+      warpAttempted &&
+      (warpHoldOff.current || earthBlocksWarp)
+    ) {
+      newSpeed = vel.length();
+      kmPerSec = unitsPerSecToKmPerSec(newSpeed);
+      intensity = THREE.MathUtils.lerp(
+        lightspeedSpool.current,
+        0,
+        1 - Math.exp(-6 * dt),
+      );
+      lightspeedSpool.current = intensity;
+      resetLightspeedState();
+      flightRef.current.lightspeedActive = false;
+      flightRef.current.lightspeedIntensity = intensity;
     } else {
-      const craft = onlineCraftActive() ? ONLINE_FLIGHT_FEEL : null;
+      const craft = onlineCraft ? ONLINE_FLIGHT_FEEL : null;
       let responseRate = craft?.coastResponse ?? COAST_RESPONSE;
       const boost = travelSpeedRef.current;
-      const maxSpeed =
-        BASE_MAX_SPEED * boost * (craft?.maxSpeed ?? 1);
-      const maxThrust =
-        BASE_MAX_THRUST *
-        Math.sqrt(boost) *
-        (craft?.maxThrust ?? 1);
+      const shiftHeld = k.has("shift");
+      const fHeld = k.has("f");
+      const jetMax = jetFlight
+        ? earthJetMaxSpeed(shiftHeld, fHeld)
+        : 0;
+      const surfaceScale = surfaceFlight && !jetFlight ? 0.22 : 1;
+      const maxSpeed = jetFlight
+        ? jetMax
+        : BASE_MAX_SPEED * boost * (craft?.maxSpeed ?? 1) * surfaceScale;
+      const maxThrust = jetFlight
+        ? jetMax * 2.8
+        : BASE_MAX_THRUST *
+          Math.sqrt(boost) *
+          (craft?.maxThrust ?? 1) *
+          (surfaceFlight ? 0.55 : 1);
 
       if (k.has("w")) inputDir.current.add(forward.current);
       if (k.has("s")) inputDir.current.sub(forward.current);
       if (k.has("d")) inputDir.current.add(right.current);
       if (k.has("a")) inputDir.current.sub(right.current);
-      if (k.has("shift")) inputDir.current.sub(up.current);
+      // Surface climb: look up + W. Shift/F are jet speed multipliers in atmo.
 
       const hasInput = inputDir.current.lengthSq() > 0;
 
@@ -732,6 +1200,9 @@ export function FlightControls({
         responseRate = craft?.thrustResponse ?? THRUST_RESPONSE;
       } else if (vel.lengthSq() > STOP_THRESHOLD * STOP_THRESHOLD) {
         applyCoastDrag(vel, accel, dt);
+        if (jetFlight) {
+          settleEarthJetSpeed(vel, dt, jetMax);
+        }
         newSpeed = vel.length();
         kmPerSec = unitsPerSecToKmPerSec(newSpeed);
         intensity = THREE.MathUtils.lerp(
@@ -779,20 +1250,86 @@ export function FlightControls({
       }
     }
 
+    const governed = approachLimits && applyApproachSpeedGovernor(vel, dt);
+    if (governed) {
+      newSpeed = vel.length();
+      kmPerSec = unitsPerSecToKmPerSec(newSpeed);
+      if (warpAttempted) {
+        intensity = THREE.MathUtils.lerp(
+          lightspeedSpool.current,
+          0,
+          1 - Math.exp(-6 * dt),
+        );
+        lightspeedSpool.current = intensity;
+        resetLightspeedState();
+        flightRef.current.lightspeedActive = false;
+        flightRef.current.lightspeedIntensity = intensity;
+      }
+    }
+
+    if (approachLimits) {
+      applyEarthAtmosphereEntry(vel, dt);
+    } else {
+      tickEarthFlightRegime(vel, dt);
+    }
+    newSpeed = vel.length();
+    kmPerSec = unitsPerSecToKmPerSec(newSpeed);
+
+    if (
+      approachLimits &&
+      warpAttempted &&
+      (approachGovernorState.dropWarp ||
+        earthFlightRegimeState.braking ||
+        earthRegimeBlocksWarp(earthFlightRegimeState.regime))
+    ) {
+      warpHoldOff.current = true;
+    }
+
     viewerPosition.addScaledVector(vel, dt);
 
-    applyCameraAngles(
-      camera,
-      yawRef.current,
-      pitchRef.current,
-      rollRef.current,
-    );
+    if (surfaceFlight && earthFlightRegimeState.earthCenter) {
+      enforceEarthSurfaceFloor(
+        earthFlightRegimeState.earthCenter,
+        earthFlightRegimeState.radial,
+        vel,
+      );
+      newSpeed = vel.length();
+      kmPerSec = unitsPerSecToKmPerSec(newSpeed);
+    }
+
+    if (onlineCraft && inFlightMode) {
+      const impact = resolveOnlineBodyCollision(vel, accel);
+      const hazardImpact = resolveOnlineHazardCollision(vel, accel);
+      if (impact.level === "impact" || hazardImpact.level === "impact") {
+        newSpeed = vel.length();
+        kmPerSec = unitsPerSecToKmPerSec(newSpeed);
+        resetLightspeedState();
+        lightspeedSpool.current = 0;
+        intensity = 0;
+        flightRef.current.lightspeedActive = false;
+        flightRef.current.lightspeedIntensity = 0;
+      }
+    } else if (onlineCraft) {
+      resetOnlineCollisionState();
+      resetOnlineHazardCollisionState();
+    }
+
+    if (sixDofRef.current) {
+      applyOrientationToCamera(camera, orientation.current);
+    } else {
+      applyCameraAngles(
+        camera,
+        yawRef.current,
+        pitchRef.current,
+        rollRef.current,
+      );
+    }
 
     const thrusting =
       (warpEngaged ||
         (braking && vel.lengthSq() > STOP_THRESHOLD * STOP_THRESHOLD) ||
         inputDir.current.lengthSq() > 0) &&
-      (pointerLocked || mobileFlight);
+      (pointerLocked || mobileFlight || embedFlight);
     const targetThrottle = warpEngaged
       ? 0.5 + intensity * 0.5
       : thrusting
@@ -815,12 +1352,20 @@ export function FlightControls({
     flightRef.current.speed = newSpeed;
     flightRef.current.speedKmPerSec = kmPerSec;
 
+    if (onlineCraft) {
+      onlineFlightTelemetry.throttle = throttleSmoothed.current;
+      onlineFlightTelemetry.roll = sixDofRef.current
+        ? horizonBankFromOrientation(orientation.current)
+        : rollRef.current;
+      onlineFlightTelemetry.active = inFlightMode;
+    }
+
     speedReport.current += dt;
     if (speedReport.current > 0.08) {
       setDisplaySpeedKmPerSec(kmPerSec);
       if (warpEngaged && newSpeed >= LIGHTSPEED_MAX * 0.95) {
         setDisplayLightspeedMultiple(lightspeedMultiple(newSpeed));
-      } else if (!warpEngaged) {
+      } else {
         setDisplayLightspeedMultiple(0);
       }
       speedReport.current = 0;
@@ -829,7 +1374,9 @@ export function FlightControls({
     lightspeedReport.current += dt;
     if (lightspeedReport.current > 0.05) {
       setLightspeedIntensity(intensity);
-      setLightspeedActive(warpEngaged || intensity > 0.02);
+      setLightspeedActive(
+        !warpHoldOff.current && (warpEngaged || intensity > 0.02),
+      );
       lightspeedReport.current = 0;
     }
 
@@ -837,8 +1384,14 @@ export function FlightControls({
     if ("fov" in cam) {
       const targetFov =
         warpEngaged || intensity > 0.02
-          ? warpTargetFov(newSpeed, ludicrousBoost)
-          : onlineCraftActive()
+          ? warpTargetFov(
+              newSpeed,
+              Boolean(
+                ludicrousBoost &&
+                  (!onlineCraft || onlineLudicrousMultiple > 1.5),
+              ),
+            )
+          : onlineCraft
             ? ONLINE_FLIGHT_FEEL.baseFov
             : BASE_FOV;
       cam.fov = THREE.MathUtils.lerp(cam.fov, targetFov, 1 - Math.exp(-4 * dt));

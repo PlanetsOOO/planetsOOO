@@ -22,9 +22,8 @@ export default function ExtensionDownloadPage() {
           Install from the Chrome Web Store
         </h1>
         <p className="mt-5 max-w-xl text-sm leading-7 text-zinc-400">
-          Free scenic idle tour on planets.ooo. Premium unlocks offline flight from
-          the extension popup. Sign into Chrome so Premium can restore after
-          reinstall.
+          Free fullscreen idle screensaver with the full scenic tour and offline
+          flight controls — included for every download. No paid unlock.
         </p>
 
         <div className="mt-10 space-y-4">
@@ -45,12 +44,13 @@ export default function ExtensionDownloadPage() {
 
         <ul className="mt-12 space-y-4 text-sm leading-7 text-zinc-400">
           <li>
-            <span className="font-medium text-zinc-200">Basic (free)</span> — idle
-            screensaver with the scenic solar system tour when online.
+            <span className="font-medium text-zinc-200">Scenic idle</span> — solar
+            system tour when your computer is idle (online or offline).
           </li>
           <li>
-            <span className="font-medium text-zinc-200">Premium ($2.99)</span> —
-            offline flight from the popup after checkout on planets.ooo.
+            <span className="font-medium text-zinc-200">Full flight</span> — WASD,
+            look, lightspeed, and offline React flight from the popup — standard
+            for all installs.
           </li>
         </ul>
 

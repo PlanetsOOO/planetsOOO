@@ -90,10 +90,19 @@ export function AccountPanel() {
         </h1>
         <p className="mt-3 text-sm text-zinc-300">{me.user.email}</p>
         <p className="mt-1 text-xs text-emerald-200/80">Email verified</p>
+        <p className="mt-4 text-sm leading-7 text-zinc-400">
+          Change your password with a one-time link sent to this email.
+        </p>
+        <Link
+          href="/auth/forgot"
+          className="mt-3 inline-block text-xs uppercase tracking-wider text-sky-300/90 hover:text-sky-200"
+        >
+          Email me a password reset link
+        </Link>
         <button
           type="button"
           onClick={() => void logout()}
-          className="mt-4 text-xs uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+          className="mt-4 block text-xs uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
         >
           Sign out
         </button>
@@ -114,7 +123,7 @@ export function AccountPanel() {
             onChange={(e) => void toggleMarketing(e.target.checked)}
             className="mt-1"
           />
-          <span>Send me Orbit email updates</span>
+          <span>Email me Orbit product updates</span>
         </label>
       </section>
 
@@ -125,9 +134,9 @@ export function AccountPanel() {
         <p className="mt-3 text-sm leading-7 text-zinc-300">
           {subscribed
             ? accessSource === "admin"
-              ? "Complimentary subscribed access is active on this account."
-              : "Your subscription is active."
-            : "Enter the Online demo after signing in. Paid subscriptions come later."}
+              ? "Gaming (complimentary) access is active on this account."
+              : "Your Gaming subscription is active."
+            : "Enter the Online demo after signing in. Learning / Gaming / Enterprise tiers come later."}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
@@ -149,11 +158,12 @@ export function AccountPanel() {
 
       <section className="rounded-2xl border border-white/10 bg-black/40 p-6">
         <h2 className="font-mono text-xs uppercase tracking-[0.25em] text-zinc-500">
-          Extension Premium
+          Chrome extension
         </h2>
         <p className="mt-3 text-sm leading-7 text-zinc-400">
-          One-time Premium unlocks offline flight in the Chrome extension. Purchase
-          from the extension popup when you are ready.
+          Orbit Screensaver includes scenic idle and full offline flight for every
+          install — no paid unlock. Link the extension here when you use Online
+          features.
         </p>
         <Link
           href="/extension"

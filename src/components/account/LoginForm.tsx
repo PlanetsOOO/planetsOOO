@@ -70,7 +70,11 @@ export function LoginForm() {
       }
 
       if (!res.ok) throw new Error(data.error ?? "Unable to authenticate.");
-      const next = searchParams.get("next") ?? "/account";
+      const rawNext = searchParams.get("next") ?? "/account";
+      const next =
+        rawNext.startsWith("/") && !rawNext.startsWith("//")
+          ? rawNext
+          : "/account";
       router.push(next);
       router.refresh();
     } catch (err) {
@@ -89,6 +93,7 @@ export function LoginForm() {
         Email and password for Orbit Online and account features. Verify your email
         before signing in.
       </p>
+
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <label className="block text-xs uppercase tracking-wider text-zinc-500">
           Email
@@ -98,6 +103,7 @@ export function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             className="mt-2 w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-sm text-zinc-200"
             required
+            autoComplete="email"
           />
         </label>
         <label className="block text-xs uppercase tracking-wider text-zinc-500">
@@ -106,11 +112,23 @@ export function LoginForm() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
+            minLength={5}
+            maxLength={128}
             className="mt-2 w-full rounded-lg border border-white/10 bg-black/50 px-3 py-2 text-sm text-zinc-200"
             required
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
         </label>
+        {mode === "login" ? (
+          <p className="text-right text-xs">
+            <Link
+              href="/auth/forgot"
+              className="text-zinc-500 hover:text-zinc-300"
+            >
+              Forgot password?
+            </Link>
+          </p>
+        ) : null}
         {mode === "signup" ? (
           <label className="flex items-start gap-3 text-sm text-zinc-400">
             <input
@@ -123,12 +141,13 @@ export function LoginForm() {
           </label>
         ) : null}
         {error ? <p className="text-sm text-rose-300">{error}</p> : null}
-        {info ? <p className="text-sm text-sky-200/90">{info}</p> : null}
+        {info ? <p className="mt-3 text-sm text-sky-200/90">{info}</p> : null}
         {verifyUrl ? (
-          <p className="break-all text-xs leading-6 text-zinc-400">
-            Verification link:{" "}
+          <p className="mt-3 break-all text-xs leading-6 text-amber-200/80">
+            Development only — open this link sent for{" "}
+            <span className="text-zinc-300">{email}</span>:{" "}
             <a href={verifyUrl} className="text-sky-300 underline">
-              {verifyUrl}
+              Verify email
             </a>
           </p>
         ) : null}
@@ -154,10 +173,17 @@ export function LoginForm() {
           ? "Need an account? Create one"
           : "Already have an account? Sign in"}
       </button>
-      <p className="mt-6 text-xs text-zinc-600">
-        <Link href="/multiplayer" className="hover:text-zinc-400">
-          Learn about Orbit Multiplayer
-        </Link>
+      <p className="mt-6 space-y-2 text-xs text-zinc-600">
+        <span className="block">
+          <Link href="/extension" className="hover:text-zinc-400">
+            Get the Orbit Screensaver Chrome extension
+          </Link>
+        </span>
+        <span className="block">
+          <Link href="/multiplayer" className="hover:text-zinc-400">
+            Learn about Orbit Multiplayer
+          </Link>
+        </span>
       </p>
     </div>
   );

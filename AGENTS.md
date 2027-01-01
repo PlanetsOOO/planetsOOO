@@ -13,4 +13,4 @@ Read `IMPROVE.md` before non-trivial work. Self-improvement = one small change +
 1. **Simulation owns truth** — JPL Horizons, Keplerian elements, ISS TLE (not Grok)
 2. **Imagine effect-only** — transit/lightspeed overlays; never celestial body shapes
 3. **Minimal diffs** — match patterns in `src/components/explorer/`; tour timing in `src/lib/tourTiming.ts`
-4. **No secrets in git** — `.env` stays local
+4. **No secrets in git** — `.env` and `SERVICES.txt` stay local (never public docs or the site)

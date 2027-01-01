@@ -69,3 +69,21 @@ export async function sendVerificationEmail(
     ].join("\n"),
   });
 }
+
+export async function sendPasswordResetEmail(
+  to: string,
+  resetUrl: string,
+): Promise<{ sent: boolean; error?: string }> {
+  return sendTransactionalEmail({
+    to,
+    subject: "Reset your planets.ooo password",
+    text: [
+      "Orbit / planets.ooo password reset",
+      "",
+      "Use this link to choose a new password:",
+      resetUrl,
+      "",
+      "This link expires in 1 hour. If you did not request a reset, ignore this message.",
+    ].join("\n"),
+  });
+}

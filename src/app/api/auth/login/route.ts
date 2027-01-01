@@ -8,9 +8,15 @@ import {
   buildVerifyEmailUrl,
   isEmailVerified,
   issueEmailVerification,
+  publicVerificationResponse,
 } from "@/lib/auth/emailVerification";
 import { sendVerificationEmail } from "@/lib/auth/sendEmail";
 import { getUserByEmail } from "@/lib/entitlements/store";
+import {
+  clientIpFromRequest,
+  rateLimit,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -21,6 +27,13 @@ interface LoginBody {
 
 export async function POST(request: Request) {
   try {
+    const limited = rateLimit({
+      key: `auth:login:${clientIpFromRequest(request)}`,
+      limit: 20,
+      windowMs: 60_000,
+    });
+    if (!limited.ok) return rateLimitResponse(limited.retryAfterSec);
+
     let body: LoginBody;
     try {
       body = (await request.json()) as LoginBody;
@@ -52,12 +65,12 @@ export async function POST(request: Request) {
       const issued = await issueEmailVerification(user);
       const verifyUrl = buildVerifyEmailUrl(issued.token);
       const mail = await sendVerificationEmail(user.email, verifyUrl);
+      const verification = publicVerificationResponse(mail, verifyUrl);
       return NextResponse.json(
         {
           error: "Verify your email before signing in.",
           needsVerification: true,
-          emailSent: mail.sent,
-          ...(mail.sent ? {} : { verifyUrl }),
+          ...verification,
         },
         { status: 403 },
       );

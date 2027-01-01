@@ -17,6 +17,9 @@ export interface UserRecord {
   /** SHA-256 hash of the current email verification token. */
   emailVerifyTokenHash?: string | null;
   emailVerifyExpiresAt?: number | null;
+  /** SHA-256 hash of the current password-reset token. */
+  passwordResetTokenHash?: string | null;
+  passwordResetExpiresAt?: number | null;
   /** Opt-in for Orbit product email updates (not a paid subscription). */
   marketingOptIn?: boolean;
   marketingOptInAt?: number | null;

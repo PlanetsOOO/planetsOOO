@@ -1,23 +1,28 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ExplorerProvider, useExplorer } from "@/context/ExplorerContext";
 import { useMobileLandscape } from "@/hooks/useMobileLandscape";
 import { useScreensaverMode } from "@/hooks/useScreensaverMode";
 import {
-  showExplorerChrome,
+  useExtensionPackaged,
+  useMultiplayerMode,
+  useOnlineMode,
+} from "@/hooks/useExplorerModeFlags";
+import {
   isExtensionPackaged,
-  isMultiplayerMode,
   isOnlineMode,
 } from "@/lib/screensaverConfig";
 import { MultiplayerProvider } from "@/context/MultiplayerContext";
 import { OnlineProvider } from "@/context/OnlineContext";
+import { AuthProvider } from "@/context/AuthContext";
 import { MultiplayerHud } from "./MultiplayerHud";
 import { OnlineHud } from "@/components/online/OnlineHud";
 import { OnlineFlightBootstrap } from "@/components/online/OnlineFlightBootstrap";
 import SolarSystemCanvas from "@/components/explorer/SolarSystemCanvas";
 import { MobileFlightControls } from "./MobileFlightControls";
 import { OptionsMenu } from "./OptionsMenu";
+import { AccountSidebar } from "@/components/account/AccountSidebar";
 import { PlanetPanel } from "./PlanetPanel";
 import { SpeedHud } from "./SpeedHud";
 import { FlightReticle } from "./FlightReticle";
@@ -28,6 +33,11 @@ import { ScreensaverBootGate } from "./ScreensaverErrorBoundary";
 import { ExplorerLegalFooter, NavigationHint } from "./ExplorerBottomChrome";
 import { GuideLog } from "./GuideLog";
 import { UtcClock } from "./UtcClock";
+import { EarthEntryVeil } from "./EarthEntryVeil";
+import { XEmbedMobileControls } from "./XEmbedMobileControls";
+import { XEmbedFullscreen } from "./XEmbedFullscreen";
+import { XEmbedHint } from "./XEmbedHint";
+import { isXEmbedMode } from "@/lib/xEmbed";
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -53,16 +63,16 @@ function GlobalShortcuts() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-  const websiteFlight =
+      const websiteFlight =
         !isExtensionPackaged() && !isOnlineMode() && navigationActive;
+      const canToggleOverlays = !isEditableTarget(e.target);
 
       if (
         e.key.toLowerCase() === "l" &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        !isEditableTarget(e.target) &&
-        navigationActive
+        canToggleOverlays
       ) {
         e.preventDefault();
         setShowLabels(!showLabels);
@@ -74,8 +84,7 @@ function GlobalShortcuts() {
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        !isEditableTarget(e.target) &&
-        navigationActive
+        canToggleOverlays
       ) {
         if (websiteFlight) return;
         e.preventDefault();
@@ -112,24 +121,32 @@ function GlobalShortcuts() {
   return null;
 }
 
+function subscribeNoop() {
+  return () => {};
+}
+
 function ExplorerShell() {
   const { navigationActive } = useExplorer();
   const mobileLandscape = useMobileLandscape();
   const screensaver = useScreensaverMode();
-  const extensionPremium = isExtensionPackaged();
-  const multiplayerEnabled = isMultiplayerMode();
-  const onlineEnabled = isOnlineMode();
-  const fullChrome = showExplorerChrome();
+  const extensionPremium = useExtensionPackaged();
+  const multiplayerEnabled = useMultiplayerMode();
+  const onlineEnabled = useOnlineMode();
+  const xEmbed = useSyncExternalStore(subscribeNoop, isXEmbedMode, () => false);
+  const fullChrome = (!screensaver || extensionPremium) && !xEmbed;
   const showFlightHud = fullChrome && (!screensaver || navigationActive);
   const showFullHud = showFlightHud && !extensionPremium && !onlineEnabled;
+  const showSideMenus =
+    (showFullHud || onlineEnabled) && (!navigationActive || mobileLandscape);
   const showWebsiteExplorer = !screensaver && !extensionPremium && !onlineEnabled;
   const showExtensionFlightHud = extensionPremium && navigationActive;
   const showSpeedHud = onlineEnabled
     ? navigationActive
     : extensionPremium
       ? showExtensionFlightHud
-      : showFlightHud;
+      : showFlightHud || (xEmbed && navigationActive);
   const hideCursor =
+    !xEmbed &&
     !mobileLandscape &&
     (screensaver || (navigationActive && !onlineEnabled) || (onlineEnabled && navigationActive));
 
@@ -140,11 +157,26 @@ function ExplorerShell() {
       }`}
     >
       <SolarSystemCanvas />
+      <EarthEntryVeil />
+      {xEmbed && <XEmbedMobileControls />}
+      {xEmbed && <XEmbedHint />}
+      {xEmbed && <XEmbedFullscreen />}
+      {xEmbed && (
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute bottom-3 right-3 z-50 rounded-full border border-white/15 bg-black/40 px-2.5 py-1 text-[10px] text-zinc-300"
+        >
+          Open full explorer
+        </a>
+      )}
       {(showFullHud || onlineEnabled) && <MobileFlightControls />}
       {(showFullHud || showExtensionFlightHud || onlineEnabled) && <FlightReticle />}
       {showFullHud && <UtcClock />}
       {showSpeedHud && <SpeedHud />}
-      {showFullHud && <OptionsMenu />}
+      {showSideMenus && <OptionsMenu />}
+      {showSideMenus && <AccountSidebar />}
       {showFullHud && <PlanetPanel />}
       {!screensaver && !onlineEnabled && <GuideLog />}
       {showWebsiteExplorer && showFullHud && <NavigationHint />}
@@ -157,9 +189,9 @@ function ExplorerShell() {
 
 function ExplorerChrome() {
   const screensaver = useScreensaverMode();
-  const extensionPremium = isExtensionPackaged();
-  const onlineEnabled = isOnlineMode();
-  const fullChrome = showExplorerChrome();
+  const extensionPremium = useExtensionPackaged();
+  const onlineEnabled = useOnlineMode();
+  const fullChrome = !screensaver || extensionPremium;
   const { navigationActive } = useExplorer();
   const showFlightHud = fullChrome && (!screensaver || navigationActive);
   const showFullHud = showFlightHud && !extensionPremium && !onlineEnabled;
@@ -177,19 +209,21 @@ function ExplorerChrome() {
 }
 
 export function ExplorerView() {
-  const multiplayerEnabled = isMultiplayerMode();
-  const onlineEnabled = isOnlineMode();
+  const multiplayerEnabled = useMultiplayerMode();
+  const onlineEnabled = useOnlineMode();
   const syncEnabled = multiplayerEnabled || onlineEnabled;
 
   return (
     <ScreensaverBootGate>
-      <ExplorerProvider>
-        <OnlineProvider enabled={onlineEnabled}>
-          <MultiplayerProvider enabled={syncEnabled}>
-            <ExplorerChrome />
-          </MultiplayerProvider>
-        </OnlineProvider>
-      </ExplorerProvider>
+      <AuthProvider>
+        <ExplorerProvider>
+          <OnlineProvider enabled={onlineEnabled}>
+            <MultiplayerProvider enabled={syncEnabled}>
+              <ExplorerChrome />
+            </MultiplayerProvider>
+          </OnlineProvider>
+        </ExplorerProvider>
+      </AuthProvider>
     </ScreensaverBootGate>
   );
 }

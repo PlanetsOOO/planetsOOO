@@ -9,6 +9,8 @@ import {
   earthApproachState,
   getEarthDistanceRatio,
 } from "@/lib/earthApproach";
+import { earthFlightRegimeState, earthRegimeLabel } from "@/lib/earth/earthFlightRegime";
+import { earthTileHandoffState } from "@/lib/earth/earthTileHandoff";
 import { flightReticleState } from "@/lib/flightReticleState";
 import { formatUtcDate, formatUtcTime } from "@/lib/formatUtc";
 import { getSimulationDate } from "@/lib/simulationTime";
@@ -28,6 +30,7 @@ export function UtcClock() {
     time: string;
     objectName: string | null;
     autopilot: boolean;
+    tileLine: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -58,10 +61,36 @@ export function UtcClock() {
         objectName = reticleId ? getNavTargetName(reticleId) : null;
       }
 
+      let tileLine: string | null = null;
+      const regime = earthFlightRegimeState.regime;
+      if (
+        regime === "atmosphere" ||
+        regime === "surface" ||
+        earthFlightRegimeState.braking
+      ) {
+        const alt =
+          earthFlightRegimeState.altitudeKm >= 100
+            ? `${Math.round(earthFlightRegimeState.altitudeKm)} km`
+            : `${earthFlightRegimeState.altitudeKm.toFixed(1)} km`;
+        const zoomBit =
+          earthTileHandoffState.blend > 0.15
+            ? ` · z${earthTileHandoffState.zoom}`
+            : "";
+        const veilBit =
+          earthFlightRegimeState.entryVeil > 0.2 ? " · entry" : "";
+        tileLine = `${earthRegimeLabel(regime)} · ${alt}${zoomBit}${veilBit}`;
+      } else if (
+        earthTileHandoffState.active &&
+        earthTileHandoffState.phase === "atmosphere"
+      ) {
+        tileLine = `atmosphere · ${Math.round(earthTileHandoffState.altitudeKm)} km`;
+      }
+
       setStamp({
         ...clock,
         objectName,
         autopilot,
+        tileLine,
       });
     };
     tick();
@@ -87,6 +116,11 @@ export function UtcClock() {
       {stamp?.objectName && (
         <p className="mt-2 text-[10px] tracking-wide text-zinc-500/70 normal-case">
           {stamp.objectName}
+        </p>
+      )}
+      {stamp?.tileLine && (
+        <p className="mt-1 text-[9px] tracking-wide text-sky-500/55 normal-case">
+          {stamp.tileLine}
         </p>
       )}
       {stamp?.autopilot && (

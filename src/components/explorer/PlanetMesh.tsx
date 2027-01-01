@@ -16,17 +16,18 @@ import {
   applyEarthDayNightShader,
   updateEarthSunDirection,
 } from "@/lib/materials/dayNightEarth";
-import {
-  computeApproachDetail,
-} from "@/lib/approachLayers";
+import { computeApproachDetail } from "@/lib/approachLayers";
+import { shouldPrefetchApproachTier } from "@/lib/approachGovernor";
 import {
   computeEarthApproachDetail,
   earthApproachState,
 } from "@/lib/earthApproach";
 import {
+  getApproachTextureStatus,
   loadApproachTextureByUrl,
   loadApproachTierTexture,
 } from "@/lib/approachTextureLoader";
+import { getPlanetApproachTierUrlByIndex } from "@/data/planetApproachTextures";
 import { assetUrl } from "@/lib/assetUrl";
 import {
   applyApproachPlanetShader,
@@ -249,6 +250,18 @@ export function PlanetMesh({ config }: PlanetMeshProps) {
         if (detail.nextTextureUrl) {
           requestEarthTexture(detail.nextTextureUrl, baseMap);
         }
+        if (shouldPrefetchApproachTier("earth", 1)) {
+          requestEarthTexture(
+            getPlanetApproachTierUrlByIndex("earth", 1),
+            baseMap,
+          );
+        }
+        if (shouldPrefetchApproachTier("earth", 2)) {
+          requestEarthTexture(
+            getPlanetApproachTierUrlByIndex("earth", 2),
+            baseMap,
+          );
+        }
 
         if (!approachShaderReady.current) {
           applyApproachPlanetShader(bodyMatRef.current, baseMap);
@@ -264,18 +277,27 @@ export function PlanetMesh({ config }: PlanetMeshProps) {
           bodyMatRef.current.map = mapA;
           bodyMatRef.current.needsUpdate = true;
         }
+        const earthNextReady =
+          !detail.nextTextureUrl ||
+          getApproachTextureStatus(detail.nextTextureUrl) === "ready";
         updateApproachPlanetUniforms(
           bodyMatRef.current,
           mapB,
-          approachVisualActive ? detail.blend : 0,
+          approachVisualActive && earthNextReady ? detail.blend : 0,
         );
       } else if (genericApproach) {
-        if (approachVisualActive || isNavTarget) {
+        const prefetch = shouldPrefetchApproachTier(config.id, 1);
+        if (approachVisualActive || isNavTarget || prefetch) {
           requestApproachTier(genericApproach.tierB, baseMap);
           if (genericApproach.tierA !== genericApproach.tierB) {
             requestApproachTier(genericApproach.tierA, baseMap);
           }
-          requestApproachTier(2, baseMap);
+          if (
+            genericApproach.tierB >= 1 ||
+            shouldPrefetchApproachTier(config.id, 2)
+          ) {
+            requestApproachTier(2, baseMap);
+          }
         }
 
         if (!approachShaderReady.current) {
@@ -289,10 +311,17 @@ export function PlanetMesh({ config }: PlanetMeshProps) {
           bodyMatRef.current.map = mapA;
           bodyMatRef.current.needsUpdate = true;
         }
+        const nextUrl = getPlanetApproachTierUrlByIndex(
+          config.id,
+          genericApproach.tierB,
+        );
+        const nextReady =
+          genericApproach.tierB <= 0 ||
+          getApproachTextureStatus(nextUrl) === "ready";
         updateApproachPlanetUniforms(
           bodyMatRef.current,
           mapB,
-          approachVisualActive ? genericApproach.blend : 0,
+          approachVisualActive && nextReady ? genericApproach.blend : 0,
         );
       }
     }
@@ -305,6 +334,13 @@ export function PlanetMesh({ config }: PlanetMeshProps) {
     }
 
     if (isEarth && bodyMatRef.current) {
+      // Globe stays opaque through atmosphere/surface handoff — tiles overlay only.
+      if (bodyMatRef.current.transparent || bodyMatRef.current.opacity < 1) {
+        bodyMatRef.current.transparent = false;
+        bodyMatRef.current.opacity = 1;
+        bodyMatRef.current.depthWrite = true;
+      }
+
       getSunWorldPosition(sunPos);
       groupRef.current.getWorldPosition(bodyPos);
       sunDir.copy(sunPos).sub(bodyPos).normalize();

@@ -19,7 +19,6 @@ const textures = [
   "2k_earth_clouds.jpg",
   "2k_earth_nightmap.jpg",
   "2k_moon.jpg",
-  "2k_stars.jpg",
   "2k_mars.jpg",
   "2k_jupiter.jpg",
   "2k_saturn.jpg",
@@ -72,21 +71,7 @@ const sharedBuildOptions = {
   resolveExtensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
 };
 
-// Basic offline tour: standalone studio-showcase (no shared sim).
-await build({
-  ...sharedBuildOptions,
-  entryPoints: [path.join(extensionDir, "offline-tour", "main.js")],
-  outfile: path.join(extensionDir, "screensaver.js"),
-});
-
-// Premium offline tour: real to-scale solar system reusing the app's ephemeris.
-await build({
-  ...sharedBuildOptions,
-  entryPoints: [path.join(extensionDir, "offline-tour", "premium.js")],
-  outfile: path.join(extensionDir, "screensaver-premium.js"),
-});
-
-// Premium React/R3F explorer: shared online scene, packaged for MV3 offline use.
+// React/R3F explorer: shared online scene, packaged for MV3 offline use.
 execFileSync(
   "npx",
   [
@@ -118,4 +103,4 @@ await build({
   },
 });
 
-console.log("Built extension offline screensavers (basic, legacy premium, React premium).");
+console.log("Built extension offline screensaver (React).");

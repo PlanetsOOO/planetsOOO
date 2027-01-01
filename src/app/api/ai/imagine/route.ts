@@ -4,12 +4,25 @@ import {
   buildImaginePrompt,
 } from "@/lib/ai/imaginePrompts";
 import type { ImagineRequest } from "@/lib/ai/imagineTypes";
+import {
+  clientIpFromRequest,
+  rateLimit,
+  rateLimitResponse,
+} from "@/lib/security/rateLimit";
 
 /**
  * Grok Imagine backdrop generation for cinematic transitions.
+ * Rate-limited by IP — image generation is expensive.
  * Requires XAI_API_KEY — https://docs.x.ai/developers/model-capabilities/images/generation
  */
 export async function POST(request: Request) {
+  const limited = rateLimit({
+    key: `ai:imagine:${clientIpFromRequest(request)}`,
+    limit: 6,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) return rateLimitResponse(limited.retryAfterSec);
+
   const apiKey = process.env.XAI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -57,9 +70,8 @@ export async function POST(request: Request) {
     });
 
     if (!res.ok) {
-      const detail = await res.text();
       return NextResponse.json(
-        { error: "xAI Imagine request failed", status: res.status, detail },
+        { error: "xAI Imagine request failed", status: res.status },
         { status: 502 },
       );
     }

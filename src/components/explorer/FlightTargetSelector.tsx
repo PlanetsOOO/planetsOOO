@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { PLANETS } from "@/data/planets";
 import type { NavTargetId } from "@/data/navigationTargets";
 import { useExplorer } from "@/context/ExplorerContext";
-import { directionFromAngles } from "@/lib/navigation";
 import { flightReticleState } from "@/lib/flightReticleState";
 import { pickBodyLabelAt } from "@/lib/bodyLabelPick";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/lib/coordinates/frame";
 import { RENDER_FRAME_PRIORITY } from "@/lib/renderFramePriority";
 import { isExtensionScreensaverFlight } from "@/lib/screensaverConfig";
+import { isXEmbedMode } from "@/lib/xEmbed";
 import { getTargetPosition } from "@/lib/targetPositions";
 
 const rayOrigin = new THREE.Vector3();
@@ -41,20 +41,13 @@ interface Hit {
   distance: number;
 }
 
-export function FlightTargetSelector({
-  yawRef,
-  pitchRef,
-  rollRef,
-}: {
-  yawRef: React.MutableRefObject<number>;
-  pitchRef: React.MutableRefObject<number>;
-  rollRef: React.MutableRefObject<number>;
-}) {
+export function FlightTargetSelector() {
   const { navigationActive, autoNavigating, showLabels } = useExplorer();
 
   useFrame((state) => {
     const extensionFlight = isExtensionScreensaverFlight(navigationActive);
-    if (!navigationActive || (autoNavigating && !extensionFlight)) {
+    const aiming = navigationActive || isXEmbedMode();
+    if (!aiming || (autoNavigating && !extensionFlight)) {
       flightReticleState.targetId = null;
       flightReticleState.viaLabel = false;
       return;
@@ -74,12 +67,7 @@ export function FlightTargetSelector({
 
     flightReticleState.viaLabel = false;
 
-    directionFromAngles(
-      yawRef.current,
-      pitchRef.current,
-      rayDir,
-      rollRef.current,
-    );
+    state.camera.getWorldDirection(rayDir);
     rayOrigin.set(0, 0, 0);
 
     const hits: Hit[] = [];

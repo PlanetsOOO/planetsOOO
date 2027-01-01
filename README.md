@@ -33,7 +33,7 @@ At true scale most planets appear as points until you fly close — that is phys
 
 ```bash
 npm install
-npm run textures       # planetary surface maps → public/textures/
+npm run textures       # 2k + 8k maps (+ derived 4k) → public/textures/
 npm run sync:celestial # stars, constellations, bright DSOs → public/data/
 npm run sync:nasa      # NASA Horizons snapshot → public/data/nasa-snapshot.json
 npm run dev
@@ -62,7 +62,7 @@ This app is designed for [Vercel](https://vercel.com):
 3. Deploy — Next.js is auto-detected
 4. Add your custom domain under **Settings → Domains**
 
-Static assets in `public/textures/` and `public/data/` are committed so production builds do not need the sync scripts.
+Static assets in `public/textures/` and `public/data/` are committed so production builds do not need the sync scripts. Approach maps add ~100MB (8k daymaps for Sun–Saturn + Moon; 4k derived locally). Run `npm run textures` after clone if those files are missing.
 
 ## NASA data sources
 
@@ -71,7 +71,7 @@ Static assets in `public/textures/` and `public/data/` are committed so producti
 | Physical properties | [NASA/JPL Horizons API](https://ssd.jpl.nasa.gov/api/horizons.api) | Diameter, mass, rotation, orbital period, temperature |
 | Outreach facts & moons | [NASA Science](https://science.nasa.gov/solar-system/) | Descriptions, moon counts, mission lists |
 | Semi-major axis (AU) | NASA Planetary Fact Sheet / Horizons | Mean distance from the Sun |
-| Surface textures | NASA mission mosaics (visualization) | 2K maps in `public/textures/` |
+| Surface textures | Solar System Scope (CC-BY) / NASA lineage | Approach ladder: **2k → 4k → 8k** in `public/textures/` (`npm run textures`). Uranus/Neptune stay 2k (no higher SSS pack). |
 
 **API routes**
 

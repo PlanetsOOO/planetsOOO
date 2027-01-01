@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useExplorer } from "@/context/ExplorerContext";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 import { useMobileLandscape } from "@/hooks/useMobileLandscape";
+import { isXEmbedMode } from "@/lib/xEmbed";
 import { markIdleOrbitUserActivity } from "@/lib/idleOrbitState";
 import {
   mobileTouchState,
@@ -49,6 +51,9 @@ function tierFromThumb(
 
 export function MobileFlightControls() {
   const mobileLandscape = useMobileLandscape();
+  const coarse = useCoarsePointer();
+  const embed = isXEmbedMode();
+  const touchUi = mobileLandscape || (embed && coarse);
   const {
     navigationActive,
     autoNavigating,
@@ -65,15 +70,15 @@ export function MobileFlightControls() {
   const [speedTier, setSpeedTier] = useState<MobileSpeedTier>(0);
 
   useEffect(() => {
-    mobileTouchState.enabled = mobileLandscape;
-    if (!mobileLandscape) resetMobileTouchState();
-  }, [mobileLandscape]);
+    mobileTouchState.enabled = touchUi;
+    if (!touchUi) resetMobileTouchState();
+  }, [touchUi]);
 
   useEffect(() => {
-    if (!navigationActive && mobileLandscape) {
+    if (!navigationActive && touchUi) {
       resetMobileTouchState();
     }
-  }, [navigationActive, mobileLandscape]);
+  }, [navigationActive, touchUi]);
 
   const displayTier: MobileSpeedTier = navigationActive ? speedTier : 0;
 
@@ -105,7 +110,7 @@ export function MobileFlightControls() {
   };
 
   const onJoyPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") return;
+    if (e.pointerType === "mouse" && !embed) return;
     e.preventDefault();
     e.stopPropagation();
     beginFlight();
@@ -146,7 +151,7 @@ export function MobileFlightControls() {
   };
 
   const onLookPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") return;
+    if (e.pointerType === "mouse" && !embed) return;
     e.preventDefault();
     beginFlight();
     lookPointerId.current = e.pointerId;
@@ -176,13 +181,18 @@ export function MobileFlightControls() {
     setSpeedTier(mobileTouchState.speedTier);
   };
 
-  if (!mobileLandscape) return null;
+  if (!touchUi) return null;
   if (autoNavigating && !discoveryAutopilotActive) return null;
 
   const showRings = thumb.active || displayTier > 0;
 
   return (
-    <div className="fixed inset-0 z-[45] pointer-events-none touch-none select-none md:hidden" aria-hidden>
+    <div
+      className={`fixed inset-0 z-[45] pointer-events-none touch-none select-none ${
+        embed ? "" : "md:hidden"
+      }`}
+      aria-hidden
+    >
       <div
         className="pointer-events-auto absolute bottom-0 right-0 top-14 w-[52%]"
         onPointerDown={onLookPointerDown}

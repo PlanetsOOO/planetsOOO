@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useOnline } from "@/context/OnlineContext";
+import { getHomeDivisionForFaction } from "@/lib/online/divisions";
 
 export function FactionPicker() {
-  const { factions, chooseFaction } = useOnline();
+  const { access, factions, chooseFaction } = useOnline();
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -12,14 +13,15 @@ export function FactionPicker() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#030508]/90 px-4 backdrop-blur-sm">
       <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-black/80 p-6 shadow-2xl">
         <p className="font-mono text-[10px] uppercase tracking-[0.35em] text-sky-300/70">
-          Orbit Online · Demo
+          Orbit Online · {access?.subscriptionActive ? "Subscribed" : "Demo"}
         </p>
         <h1 className="mt-3 text-2xl font-light tracking-tight text-zinc-50">
-          Choose your faction
+          Choose your colony
         </h1>
         <p className="mt-2 max-w-lg text-sm leading-6 text-zinc-400">
-          Allegiance is locked for this demo season. Build influence for your
-          people across the solar system.
+          Allegiance is locked once chosen. Your faction&rsquo;s home division
+          is your colony — build influence for your people across the solar
+          system.
         </p>
         <ul className="mt-6 grid gap-3 sm:grid-cols-2">
           {factions.map((faction) => (
@@ -56,6 +58,9 @@ export function FactionPicker() {
                 </div>
                 <p className="mt-2 text-xs leading-5 text-zinc-500">
                   {faction.blurb}
+                </p>
+                <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-600">
+                  Home colony · {getHomeDivisionForFaction(faction.id)?.name ?? "—"}
                 </p>
                 {busyId === faction.id ? (
                   <p className="mt-2 text-[10px] uppercase tracking-wider text-zinc-500">

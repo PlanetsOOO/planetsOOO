@@ -33,6 +33,7 @@ import {
   scenicTransitRemainingSec,
   scenicTransitSpeed,
 } from "@/lib/scenicTransit";
+import { getSimulationDate } from "@/lib/simulationTime";
 import { viewerPosition } from "@/lib/viewerState";
 import * as THREE from "three";
 
@@ -64,6 +65,8 @@ export interface GuideLogSnapshot {
   focusName: string | null;
   phase: GuideLogPhase;
   telemetryLines: string[];
+  simulationUtc: string;
+  viewerDistanceKm: number | null;
 }
 
 const _delta = new THREE.Vector3();
@@ -261,5 +264,7 @@ export function collectGuideLogTelemetry(
     focusName: resolveFocusName(focusId),
     phase,
     telemetryLines: lines.slice(0, 4),
+    simulationUtc: getSimulationDate().toISOString(),
+    viewerDistanceKm: focusId ? distanceKmToTarget(focusId) : null,
   };
 }

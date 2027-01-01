@@ -61,6 +61,7 @@ export function resolveApproachLayer(distanceRatio: number): number {
 /**
  * Distance-driven detail for approach overlays.
  * Blends adjacent texture tiers through the inner portion of each band.
+ * Manual-flight prefetch + closing-speed caps live in `approachGovernor.ts`.
  */
 export function computeApproachDetail(
   distanceRatio: number,
