@@ -1,15 +1,18 @@
-/** Homepage-opening still used as the X card thumbnail and embed poster. */
-export const X_CARD_THUMBNAIL = "/x-card-home.jpg";
+/** Day-lit Earth still used as the X card thumbnail and embed poster. */
+export const X_CARD_THUMBNAIL = "/x-card-earth.jpg";
 
 /** Same FOV as the homepage Canvas camera. */
 export const X_CARD_OPENING_FOV = 55;
 
 /**
  * Fixed UTC instant for the card / embed opening frame.
- * Planet positions depend on the simulation date, so the thumbnail and
- * the embed's first frame share this clock.
+ * 15:30 UTC puts the Americas in daylight; the camera sits on the sunward side.
  */
-export const X_CARD_OPENING_DATE_ISO = "2027-01-01T00:00:00.000Z";
+export const X_CARD_OPENING_DATE_ISO = "2026-06-21T15:30:00.000Z";
+
+/** Camera distance from Earth's center, in Earth radii. ~52% of frame height. */
+export const X_CARD_EARTH_DISTANCE_RADII = 3.35;
+
 
 export function xCardOpeningDate(): Date {
   return new Date(X_CARD_OPENING_DATE_ISO);

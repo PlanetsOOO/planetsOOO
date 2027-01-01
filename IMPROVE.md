@@ -170,6 +170,7 @@ Keep the last ~10 entries. Delete rows that no longer teach you anything.
 | 2027-01-01 | Manual lightspeed felt throttled near planets | Leave approach governor off by default; keep Earth hard floor only | Shift+W / Shift+F hold full speed past planets; flag can restore the old slow-down |
 | 2027-01-01 | X showed the player card as a compact square thumbnail | Switch player and card image to 16:9 with a new wide Earth still | `/x` tags use 1280×720 and `/x-card-wide.jpg`; `/embed` poster fills the wide frame |
 | 2027-01-01 | Card still did not match the homepage opening shot | Freeze the homepage Earth spawn for the card and embed; crossfade poster to canvas | `/embed?capture=1` screenshot matches the poster; play fades into the live view |
+| 2027-01-01 | Card still was a dark night-side speck | Closer sunward camera at a fixed daylight UTC; same view on embed first frame | `/x-card-earth.jpg` shows a lit Earth filling about half the frame |
 
 ---
 

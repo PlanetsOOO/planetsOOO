@@ -129,6 +129,7 @@ export default function SolarSystemCanvas() {
           logarithmicDepthBuffer: !isMobile,
           powerPreference: isMobile ? "low-power" : "high-performance",
           failIfMajorPerformanceCaveat: false,
+          preserveDrawingBuffer: isXCardCaptureMode(),
         }}
         dpr={isMobile ? [1, 1.25] : [1, 2]}
         onCreated={({ gl }) => {
