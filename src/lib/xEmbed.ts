@@ -1,5 +1,5 @@
-/** Still of the site's opening Earth view, used as the X card thumbnail. */
-export const X_CARD_THUMBNAIL = "/x-earth-thumbnail.jpg";
+/** Wide 16:9 Earth still used as the X card thumbnail and embed poster. */
+export const X_CARD_THUMBNAIL = "/x-card-wide.jpg";
 
 /** True only on the X player route. The main site stays unchanged. */
 export function isXEmbedMode(): boolean {

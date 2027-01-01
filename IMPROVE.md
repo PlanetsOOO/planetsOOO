@@ -168,6 +168,7 @@ Keep the last ~10 entries. Delete rows that no longer teach you anything.
 | 2026-12-30 | Centered X-frame labels could not start label flight, and the speed readout stayed up | Tap a centered label to travel there; hide the speed readout during label and route flights; stick thrust leaves that flight | Touch `/embed`: centered Earth brightens, tap flies in, speed hides, stick brings speed back; `/` label click hides speed too |
 | 2027-01-01 | X card launch still exposed unfinished accounts and Online | Gate those features behind unset-off flags; match card title; drop preview label | `/x` HTML has player tags and no stream; `/login` and `?online=1` stay closed with flags unset |
 | 2027-01-01 | Manual lightspeed felt throttled near planets | Leave approach governor off by default; keep Earth hard floor only | Shift+W / Shift+F hold full speed past planets; flag can restore the old slow-down |
+| 2027-01-01 | X showed the player card as a compact square thumbnail | Switch player and card image to 16:9 with a new wide Earth still | `/x` tags use 1280×720 and `/x-card-wide.jpg`; `/embed` poster fills the wide frame |
 
 ---
 

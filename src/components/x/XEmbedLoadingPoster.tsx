@@ -34,13 +34,13 @@ export function XEmbedLoadingPoster() {
         ready ? "opacity-0" : "opacity-100"
       }`}
     >
-      {/* Height-matched so Earth keeps the same size as the 3D camera's view. */}
+      {/* Cover the 16:9 player so the wide card still fills smaller frames. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={X_CARD_THUMBNAIL}
         alt=""
         fetchPriority="high"
-        className="absolute left-1/2 top-0 h-full w-auto max-w-none -translate-x-1/2"
+        className="absolute inset-0 h-full w-full object-cover"
       />
     </div>
   );
