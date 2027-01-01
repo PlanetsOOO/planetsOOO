@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ExplorerProvider, useExplorer } from "@/context/ExplorerContext";
 import { useMobileLandscape } from "@/hooks/useMobileLandscape";
 import { useScreensaverMode } from "@/hooks/useScreensaverMode";
@@ -37,7 +37,13 @@ import { EarthEntryVeil } from "./EarthEntryVeil";
 import { XEmbedMobileControls } from "./XEmbedMobileControls";
 import { XEmbedFullscreen } from "./XEmbedFullscreen";
 import { XEmbedHint } from "./XEmbedHint";
-import { isXEmbedMode } from "@/lib/xEmbed";
+import {
+  isXCardCaptureMode,
+  isXEmbedMode,
+  isXEmbedSceneReady,
+  subscribeXEmbedSceneReady,
+  unfreezeXCardOpeningView,
+} from "@/lib/xEmbed";
 import { accountsEnabled } from "@/lib/featureFlags";
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -134,7 +140,24 @@ function ExplorerShell() {
   const multiplayerEnabled = useMultiplayerMode();
   const onlineEnabled = useOnlineMode();
   const xEmbed = useSyncExternalStore(subscribeNoop, isXEmbedMode, () => false);
-  const fullChrome = (!screensaver || extensionPremium) && !xEmbed;
+  const capture = useSyncExternalStore(subscribeNoop, isXCardCaptureMode, () => false);
+  const [embedChromeReady, setEmbedChromeReady] = useState(false);
+  const fullChrome = (!screensaver || extensionPremium) && !xEmbed && !capture;
+
+  useEffect(() => {
+    if (!xEmbed || capture) return;
+    const reveal = () => {
+      window.setTimeout(() => {
+        unfreezeXCardOpeningView();
+        setEmbedChromeReady(true);
+      }, 500);
+    };
+    if (isXEmbedSceneReady()) {
+      reveal();
+      return;
+    }
+    return subscribeXEmbedSceneReady(reveal);
+  }, [capture, xEmbed]);
   const showFlightHud = fullChrome && (!screensaver || navigationActive);
   const showFullHud = showFlightHud && !extensionPremium && !onlineEnabled;
   const showSideMenus =
@@ -159,10 +182,10 @@ function ExplorerShell() {
     >
       <SolarSystemCanvas />
       <EarthEntryVeil />
-      {xEmbed && <XEmbedMobileControls />}
-      {xEmbed && <XEmbedHint />}
-      {xEmbed && <XEmbedFullscreen />}
-      {xEmbed && (
+      {xEmbed && embedChromeReady && !capture && <XEmbedMobileControls />}
+      {xEmbed && embedChromeReady && !capture && <XEmbedHint />}
+      {xEmbed && embedChromeReady && !capture && <XEmbedFullscreen />}
+      {xEmbed && embedChromeReady && !capture && (
         <a
           href="/"
           target="_blank"
@@ -175,7 +198,7 @@ function ExplorerShell() {
       {(showFullHud || onlineEnabled) && <MobileFlightControls />}
       {(showFullHud || showExtensionFlightHud || onlineEnabled) && <FlightReticle />}
       {showFullHud && <UtcClock />}
-      {showSpeedHud && <SpeedHud />}
+      {showSpeedHud && !capture && !(xEmbed && !embedChromeReady) && <SpeedHud />}
       {showSideMenus && <OptionsMenu />}
       {showSideMenus && accountsEnabled() ? <AccountSidebar /> : null}
       {showFullHud && <PlanetPanel />}

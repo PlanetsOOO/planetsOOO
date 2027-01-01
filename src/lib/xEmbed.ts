@@ -1,10 +1,47 @@
-/** Wide 16:9 Earth still used as the X card thumbnail and embed poster. */
-export const X_CARD_THUMBNAIL = "/x-card-wide.jpg";
+/** Homepage-opening still used as the X card thumbnail and embed poster. */
+export const X_CARD_THUMBNAIL = "/x-card-home.jpg";
+
+/** Same FOV as the homepage Canvas camera. */
+export const X_CARD_OPENING_FOV = 55;
+
+/**
+ * Fixed UTC instant for the card / embed opening frame.
+ * Planet positions depend on the simulation date, so the thumbnail and
+ * the embed's first frame share this clock.
+ */
+export const X_CARD_OPENING_DATE_ISO = "2027-01-01T00:00:00.000Z";
+
+export function xCardOpeningDate(): Date {
+  return new Date(X_CARD_OPENING_DATE_ISO);
+}
 
 /** True only on the X player route. The main site stays unchanged. */
 export function isXEmbedMode(): boolean {
   if (typeof window === "undefined") return false;
   return window.location.pathname === "/embed" || window.location.pathname.startsWith("/embed/");
+}
+
+/** Screenshot mode: hide overlays and hold the opening camera. */
+export function isXCardCaptureMode(): boolean {
+  if (typeof window === "undefined") return false;
+  const value = new URLSearchParams(window.location.search).get("capture");
+  return value === "1" || value === "true";
+}
+
+let openingFrozen = false;
+
+/** Hold the opening camera and clock until the poster handoff finishes. */
+export function freezeXCardOpeningView(): void {
+  openingFrozen = true;
+}
+
+export function unfreezeXCardOpeningView(): void {
+  openingFrozen = false;
+}
+
+export function isXCardOpeningFrozen(): boolean {
+  if (typeof window === "undefined") return false;
+  return openingFrozen || isXCardCaptureMode();
 }
 
 let sceneReady = false;

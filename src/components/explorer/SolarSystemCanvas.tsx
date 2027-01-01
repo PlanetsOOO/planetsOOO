@@ -11,7 +11,12 @@ import { TextureWarmup } from "@/lib/preloadTextures";
 import { isScreensaverMode } from "@/lib/screensaverConfig";
 import { activateScreensaverScenicTour } from "@/lib/screensaverScenic";
 import { hasWebGLSupport } from "@/lib/webglSupport";
-import { isXEmbedMode, markXEmbedSceneReady } from "@/lib/xEmbed";
+import {
+  isXCardCaptureMode,
+  isXEmbedMode,
+  markXEmbedSceneReady,
+  X_CARD_OPENING_FOV,
+} from "@/lib/xEmbed";
 import { SolarSystemScene } from "./SolarSystemScene";
 
 const INITIAL_CLIP = getRenderClipPlanes();
@@ -21,7 +26,12 @@ function XEmbedSceneReady() {
   const frames = useRef(0);
   useFrame(() => {
     frames.current += 1;
-    if (frames.current === 3) markXEmbedSceneReady();
+    if (frames.current === 3) {
+      markXEmbedSceneReady();
+      if (isXCardCaptureMode()) {
+        document.documentElement.dataset.xCardCapture = "ready";
+      }
+    }
   });
   return null;
 }
@@ -109,7 +119,7 @@ export default function SolarSystemCanvas() {
         shadows={!isMobile ? "percentage" : false}
         camera={{
           position: [0, 0, 0],
-          fov: 55,
+          fov: X_CARD_OPENING_FOV,
           near: INITIAL_CLIP.near,
           far: INITIAL_CLIP.far,
         }}

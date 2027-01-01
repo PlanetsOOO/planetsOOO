@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: cardTitle,
     description: cardDescription,
-    images: [{ url: thumbnail, width: 1280, height: 720, alt: "Earth" }],
+    images: [{ url: thumbnail, width: 1280, height: 720, alt: "Earth from the explorer opening view" }],
     url: `${site}/x`,
   },
 };

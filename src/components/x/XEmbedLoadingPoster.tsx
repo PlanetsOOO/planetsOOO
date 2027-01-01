@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  isXCardCaptureMode,
   isXEmbedSceneReady,
   subscribeXEmbedSceneReady,
   X_CARD_THUMBNAIL,
@@ -9,8 +10,13 @@ import {
 
 const FADE_MS = 500;
 
-/** Earth still shown over the X player until the 3D scene has drawn. */
+/** Homepage-opening still shown over the X player until the 3D scene has drawn. */
 export function XEmbedLoadingPoster() {
+  const capture = useSyncExternalStore(
+    () => () => {},
+    isXCardCaptureMode,
+    () => false,
+  );
   const ready = useSyncExternalStore(
     subscribeXEmbedSceneReady,
     isXEmbedSceneReady,
@@ -24,7 +30,7 @@ export function XEmbedLoadingPoster() {
     return () => window.clearTimeout(timer);
   }, [ready]);
 
-  if (gone) return null;
+  if (capture || gone) return null;
 
   return (
     <div
@@ -34,7 +40,7 @@ export function XEmbedLoadingPoster() {
         ready ? "opacity-0" : "opacity-100"
       }`}
     >
-      {/* Cover the 16:9 player so the wide card still fills smaller frames. */}
+      {/* Same 16:9 still as twitter:image, cropped with cover at every frame size. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={X_CARD_THUMBNAIL}
