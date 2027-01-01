@@ -5,6 +5,7 @@
  * NEXT_PUBLIC_ENABLE_ACCOUNTS
  * NEXT_PUBLIC_ENABLE_MULTIPLAYER
  * NEXT_PUBLIC_ENABLE_ONLINE
+ * NEXT_PUBLIC_ENABLE_APPROACH_GOVERNOR
  */
 
 function flagOn(value: string | undefined): boolean {
@@ -25,4 +26,12 @@ export function multiplayerEnabled(): boolean {
 /** Orbit Online and ?online=1. */
 export function onlineEnabled(): boolean {
   return flagOn(process.env.NEXT_PUBLIC_ENABLE_ONLINE);
+}
+
+/**
+ * Automatic proximity slow-down near planets / Earth entry.
+ * Off unless NEXT_PUBLIC_ENABLE_APPROACH_GOVERNOR is 1 or true.
+ */
+export function approachGovernorEnabled(): boolean {
+  return flagOn(process.env.NEXT_PUBLIC_ENABLE_APPROACH_GOVERNOR);
 }

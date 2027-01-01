@@ -40,6 +40,7 @@ import { distanceToBodyCenter } from "@/lib/bodyOrbit";
 import { resolveNavTargetHeliocentric } from "@/lib/navTargetBody";
 import { getSimulationDate } from "@/lib/simulationTime";
 import { viewerPosition } from "@/lib/viewerState";
+import { approachGovernorEnabled } from "@/lib/featureFlags";
 
 /** Seconds a closing craft should spend in each approach band (texture ready). */
 const MIN_LAYER_DWELL_SEC = 1.15;
@@ -263,6 +264,7 @@ export function applyApproachSpeedGovernor(
   dt: number,
 ): boolean {
   const state = tickApproachGovernor(velocity);
+  if (!approachGovernorEnabled()) return false;
   if (!state.bodyId || !Number.isFinite(state.maxClosingSpeed)) {
     return false;
   }
