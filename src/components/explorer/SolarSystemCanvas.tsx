@@ -1,7 +1,7 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
-import { Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useExplorer } from "@/context/ExplorerContext";
 import { useCoarsePointer } from "@/hooks/useCoarsePointer";
@@ -11,11 +11,26 @@ import { TextureWarmup } from "@/lib/preloadTextures";
 import { isScreensaverMode } from "@/lib/screensaverConfig";
 import { activateScreensaverScenicTour } from "@/lib/screensaverScenic";
 import { hasWebGLSupport } from "@/lib/webglSupport";
+import { isXEmbedMode, markXEmbedSceneReady } from "@/lib/xEmbed";
 import { SolarSystemScene } from "./SolarSystemScene";
 
 const INITIAL_CLIP = getRenderClipPlanes();
 
+/** Mounted inside Suspense, so its frames only run once textures are in. */
+function XEmbedSceneReady() {
+  const frames = useRef(0);
+  useFrame(() => {
+    frames.current += 1;
+    if (frames.current === 3) markXEmbedSceneReady();
+  });
+  return null;
+}
+
 function WebGLFallback() {
+  useEffect(() => {
+    if (isXEmbedMode()) markXEmbedSceneReady();
+  }, []);
+
   return (
     <div className="absolute inset-0 z-0 flex items-center justify-center bg-[#030508] px-8 text-center">
       <div className="max-w-sm space-y-3">
@@ -34,21 +49,22 @@ export default function SolarSystemCanvas() {
   const { dismissInfo } = useExplorer();
   const isMobile = useCoarsePointer();
   const documentVisible = useDocumentVisible();
-  const screensaver = isScreensaverMode();
-  const isExtensionPage =
-    typeof window !== "undefined" &&
-    window.location.protocol === "chrome-extension:";
-  // Extension popups and screensaver windows can report document.hidden while
-  // still visible — never pause the loop there (76eea9f regression).
-  const animateCanvas =
-    screensaver || isExtensionPage || documentVisible;
-  const [clientReady, setClientReady] = useState(screensaver);
+  // Defer WebGL until after mount so SSR placeholder matches first client paint.
+  const [clientReady, setClientReady] = useState(false);
   const [webglOk, setWebglOk] = useState(true);
   const [canvasError, setCanvasError] = useState(false);
+  const [screensaver, setScreensaver] = useState(false);
+  const [isExtensionPage, setIsExtensionPage] = useState(false);
 
   useLayoutEffect(() => {
-    if (screensaver) activateScreensaverScenicTour();
-  }, [screensaver]);
+    const active = isScreensaverMode();
+    setScreensaver(active);
+    setIsExtensionPage(window.location.protocol === "chrome-extension:");
+    if (active) activateScreensaverScenicTour();
+  }, []);
+
+  const animateCanvas =
+    screensaver || isExtensionPage || documentVisible;
 
   useEffect(() => {
     let cancelled = false;
@@ -123,6 +139,7 @@ export default function SolarSystemCanvas() {
         >
           <TextureWarmup />
           <SolarSystemScene />
+          {isXEmbedMode() && <XEmbedSceneReady />}
         </Suspense>
       </Canvas>
     </div>

@@ -206,7 +206,10 @@ export function cameraAnglesTowardWorldPoint(
   return cameraAnglesFromPosition(new THREE.Vector3(0, 0, 0), worldTarget);
 }
 
-/** Apply YXZ rotation to a Three.js camera from yaw/pitch/roll refs. */
+/** Apply YXZ rotation to a Three.js camera from yaw/pitch/roll refs.
+ *  Manual flight uses quaternion 6DOF in `flightOrientation.ts` instead —
+ *  Euler here is for scenic / idle / autopilot look-at only.
+ */
 export function applyCameraAngles(
   camera: THREE.Camera,
   yaw: number,

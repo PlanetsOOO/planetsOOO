@@ -24,9 +24,19 @@ import { inputKeys } from "@/lib/inputState";
 import {
   BASE_FOV,
   LIGHTSPEED_MAX,
+  LUDICROUS_SPEED_MULTIPLIER,
   lightspeedIntensity,
+  lightspeedMultiple,
   lightspeedTargetFov,
+  ludicrousIntensity,
+  ludicrousTargetFov,
 } from "@/lib/lightspeed";
+import {
+  tickOnlineAutopilotWarpFuel,
+  tickOnlineWarpFuel,
+} from "@/lib/online/warpFuel";
+import { isOnlineMode } from "@/lib/screensaverConfig";
+import { ONLINE_FLIGHT_FEEL } from "@/lib/online/flightFeel";
 import { getHeliocentricPosition } from "@/lib/astronomy/ephemeris";
 import { captureOrbitFrame } from "@/lib/bodyOrbit";
 import {
@@ -72,6 +82,8 @@ import {
   SCENIC_APPROACH_ZONE_SCALE,
   SCENIC_MAX_LIGHTSPEED_MULTIPLIER,
   scenicLightspeedMultiple,
+  scenicTransitApproachEase,
+  scenicTransitDepartEase,
   scenicTransitEtaSec,
   scenicTransitSpeed,
   scenicTransitSpeedEnvelope,
@@ -263,6 +275,155 @@ export function NavigationController({
     }
 
     if (discoveryTransit || routeTransit) {
+      // Orbit Online: true fuel-gated cruise (no scenic ETA ultra-warp).
+      if (isOnlineMode()) {
+        const elapsedSec =
+          alignmentMs > 0 ? (Date.now() - alignmentMs) / 1000 : 0;
+        const approach = scenicTransitApproachEase(distToBody, standoffUnits);
+        const depart = scenicTransitDepartEase(elapsedSec, 2.8);
+        const envelope = Math.max(
+          SCENIC_APPROACH_MIN_SPEED,
+          depart * approach,
+        );
+        const wantLudicrous =
+          distToBody > AUTO_NAV_WARP_DISTANCE || dist > AUTO_NAV_WARP_DISTANCE;
+        // Cruise ludicrous while far; after fuel empties, recharge at 1× then auto-burst again.
+        const requestCycle = wantLudicrous && envelope > 0.22;
+        const maxMult = tickOnlineAutopilotWarpFuel(dt, requestCycle);
+        const cruise = LIGHTSPEED_MAX * Math.max(1, maxMult);
+        const speed = cruise * envelope;
+
+        const inApproachZone =
+          distToBody <= standoffUnits * SCENIC_APPROACH_ZONE_SCALE;
+        const arrivalThreshold = Math.max(standoffUnits * 0.06, 0.12);
+
+        let move = 0;
+        if (dist > 1e-6) {
+          const dir = thrustDir.current.multiplyScalar(1 / dist);
+          move = Math.min(dist, speed * dt);
+          viewerPosition.addScaledVector(dir, move);
+          velocity.current.copy(dir).multiplyScalar(speed);
+        }
+
+        const multiple = lightspeedMultiple(speed);
+        const ludicrous =
+          multiple >= LUDICROUS_SPEED_MULTIPLIER * 0.95;
+        const intensity = ludicrous
+          ? ludicrousIntensity(speed)
+          : lightspeedIntensity(speed);
+        const warpVisual = multiple >= 0.95;
+
+        setDisplayLightspeedMultiple(warpVisual ? multiple : 0);
+        lightspeedState.active = warpVisual;
+        lightspeedState.intensity = intensity;
+        lightspeedState.ludicrous = ludicrous;
+
+        flightRef.current.velocity.copy(velocity.current);
+        flightRef.current.acceleration.set(0, 0, 0);
+        flightRef.current.thrusting = move > 0;
+        flightRef.current.throttle = warpVisual ? 0.5 + intensity * 0.5 : 0.35;
+        flightRef.current.speed = speed;
+        flightRef.current.speedKmPerSec = unitsPerSecToKmPerSec(speed);
+        flightRef.current.lightspeedActive = warpVisual;
+        flightRef.current.lightspeedIntensity = intensity;
+
+        setLightspeedIntensity(intensity);
+        setLightspeedActive(warpVisual);
+        setDisplaySpeedKmPerSec(flightRef.current.speedKmPerSec);
+
+        steerToward(
+          yawRef,
+          pitchRef,
+          viewerPosition,
+          absolutePos,
+          dt,
+          2.2,
+        );
+
+        if (isIssTarget(navTargetId)) {
+          maintainIssFocusStandoff(
+            absolutePos,
+            viewerPosition,
+            yawRef.current,
+            pitchRef.current,
+            rollRef.current,
+            undefined,
+            inApproachZone ? 0.22 : 0,
+          );
+        }
+
+        applyCameraAngles(
+          camera,
+          yawRef.current,
+          pitchRef.current,
+          rollRef.current,
+        );
+
+        const cam = camera as THREE.PerspectiveCamera;
+        if ("fov" in cam) {
+          const targetFov =
+            warpVisual && intensity > 0.02
+              ? ludicrous
+                ? ludicrousTargetFov(intensity)
+                : lightspeedTargetFov(intensity)
+              : ONLINE_FLIGHT_FEEL.baseFov;
+          cam.fov = THREE.MathUtils.lerp(
+            cam.fov,
+            targetFov,
+            1 - Math.exp(-3 * dt),
+          );
+          cam.updateProjectionMatrix();
+        }
+
+        // Arrive only by distance — never force ETA teleport / ultra catch-up.
+        if (dist <= arrivalThreshold) {
+          viewerPosition.copy(desiredPos.current);
+          velocity.current.set(0, 0, 0);
+          flightRef.current.velocity.set(0, 0, 0);
+          flightRef.current.speed = 0;
+          flightRef.current.speedKmPerSec = 0;
+          tickOnlineWarpFuel(dt, false);
+          resetLightspeedState();
+          setLightspeedIntensity(0);
+          setLightspeedActive(false);
+          setDisplaySpeedKmPerSec(0);
+          setDisplayLightspeedMultiple(0);
+
+          if (discoveryAutopilotState.active && !routeActive && navTargetId) {
+            beginDiscoveryOrbitPhase();
+            endAutopilotTransit();
+            return;
+          }
+
+          if (routeActive && navTargetId) {
+            if (isIssTarget(navTargetId)) {
+              captureTrackableOrbitFrame(
+                viewerPosition,
+                absolutePos,
+                ISS_ORBIT_SHOWCASE_RADIUS,
+                idleOrbitState.frame,
+              );
+            } else {
+              captureOrbitFrame(
+                viewerPosition,
+                absolutePos,
+                resolveNavTargetRadius(navTargetId),
+                idleOrbitState.frame,
+              );
+            }
+            captureDiscoveryPlanetOrbit(idleOrbitState.frame, 0);
+            beginRouteObserve(
+              navTargetId,
+              routeWaypoints[routeLegIndex + 1] ?? null,
+            );
+            endAutopilotTransit();
+            return;
+          }
+        }
+
+        return;
+      }
+
       const searchFocusTransit =
         discoveryTransit && discoveryAutopilotState.searchFocusLocked;
       const transitEtaSec = scenicTransitEtaSec(searchFocusTransit);
@@ -352,6 +513,9 @@ export function NavigationController({
       const warpVisual = multiple >= 1;
       lightspeedState.active = warpVisual;
       lightspeedState.intensity = warpVisual ? intensity : 0;
+      lightspeedState.ludicrous =
+        isOnlineMode() &&
+        multiple >= LUDICROUS_SPEED_MULTIPLIER * 0.95;
 
       flightRef.current.velocity.copy(velocity.current);
       flightRef.current.acceleration.set(0, 0, 0);
@@ -489,17 +653,30 @@ export function NavigationController({
     if (useThrustPath) {
       if (useLightspeed) {
         const dir = thrustDir.current.clone().normalize();
-        const speed = LIGHTSPEED_MAX;
+        const speed = isOnlineMode()
+          ? (() => {
+              const wantLudicrous =
+                distToBody > AUTO_NAV_WARP_DISTANCE ||
+                dist > AUTO_NAV_WARP_DISTANCE;
+              const maxMult = tickOnlineAutopilotWarpFuel(dt, wantLudicrous);
+              return LIGHTSPEED_MAX * Math.max(1, maxMult);
+            })()
+          : LIGHTSPEED_MAX;
         const move = Math.min(dist, speed * dt);
         viewerPosition.addScaledVector(dir, move);
         velocity.current.copy(dir).multiplyScalar(speed);
         acceleration.current.set(0, 0, 0);
 
-        const multiple = scenicLightspeedMultiple(speed);
-        const intensity = lightspeedIntensity(speed);
+        const multiple = lightspeedMultiple(speed);
+        const ludicrous =
+          isOnlineMode() && multiple >= LUDICROUS_SPEED_MULTIPLIER * 0.95;
+        const intensity = ludicrous
+          ? ludicrousIntensity(speed)
+          : lightspeedIntensity(speed);
         setDisplayLightspeedMultiple(multiple >= 0.95 ? multiple : 0);
         lightspeedState.active = true;
         lightspeedState.intensity = intensity;
+        lightspeedState.ludicrous = ludicrous;
 
         flightRef.current.velocity.copy(velocity.current);
         flightRef.current.acceleration.set(0, 0, 0);
@@ -599,7 +776,9 @@ export function NavigationController({
       setDisplayLightspeedMultiple(0);
 
       if (!routeActive && navTargetId) {
-        if (isIssTarget(navTargetId)) {
+        if (isOnlineMode()) {
+          idleOrbitState.active = false;
+        } else if (isIssTarget(navTargetId)) {
           captureTrackableOrbitFrame(
             viewerPosition,
             absolutePos,

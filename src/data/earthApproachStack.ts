@@ -1,7 +1,7 @@
 /**
  * Earth approach imagery — orbit shell to birds-eye.
- * Sources: Solar System Scope (visualization-grade) + NASA Blue Marble lineage.
- * Run `./scripts/download-textures.sh` to fetch 4K/8K assets.
+ * Sources: Solar System Scope (visualization-grade, CC-BY) + NASA Blue Marble lineage.
+ * Run `npm run textures` (`scripts/download-textures.sh`) for 4K/8K daymaps.
  */
 
 export type EarthApproachLayerId =
@@ -81,6 +81,12 @@ export const EARTH_APPROACH_LAYERS: readonly EarthApproachLayer[] = [
     segments: 128,
   },
 ] as const;
+
+/**
+ * Earth approach visual stack + flight regimes:
+ *   space (globe LOD) → atmosphere entry corridor + cloud deck → surface flight.
+ * See `earthFlightRegime.ts`, `EarthAtmosphere`, `EarthCloudDeck`, `EarthTilePatch`.
+ */
 
 /** Distance band (center-radius / R) where the Land button is offered. */
 export const EARTH_LAND_OFFER_OUTER_RATIO = 8;

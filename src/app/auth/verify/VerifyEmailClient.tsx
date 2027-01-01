@@ -21,9 +21,11 @@ export function VerifyEmailClient({ token }: { token: string }) {
         return;
       }
       try {
-        const res = await fetch(
-          `/api/auth/verify-email?token=${encodeURIComponent(token)}`,
-        );
+        const res = await fetch("/api/auth/verify-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
         const data = (await res.json()) as { error?: string; email?: string };
         if (cancelled) return;
         if (!res.ok) {
@@ -33,7 +35,11 @@ export function VerifyEmailClient({ token }: { token: string }) {
         }
         setStatus("ok");
         setMessage("Email verified. Taking you to your account…");
-        const next = searchParams.get("next") ?? "/account";
+        const rawNext = searchParams.get("next") ?? "/account";
+        const next =
+          rawNext.startsWith("/") && !rawNext.startsWith("//")
+            ? rawNext
+            : "/account";
         window.setTimeout(() => {
           router.replace(next);
           router.refresh();

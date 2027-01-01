@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { ISS } from "@/data/iss";
 import { getPlanet } from "@/data/planets";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/planetLod";
 import {
   resolveIssFocusActive,
+  resolveIssSearchFocusActive,
   resolveIssShowcaseActive,
   syncIssFocusLock,
 } from "@/lib/issFocusLock";
@@ -71,6 +72,8 @@ export function IssMesh() {
   const isReticleTarget =
     navigationActive && flightReticleState.targetId === "iss";
   const isHighlighted = isNavTarget || isReticleTarget;
+  const issSearchFocusRef = useRef(resolveIssSearchFocusActive());
+  const [issSearchFocus, setIssSearchFocus] = useState(issSearchFocusRef.current);
   const { camera, size } = useThree();
 
   const materials = useMemo(() => createIssMaterials(), []);
@@ -95,6 +98,12 @@ export function IssMesh() {
 
   useFrame(() => {
     if (!groupRef.current || !modelRef.current) return;
+
+    const nextSearchFocus = resolveIssSearchFocusActive();
+    if (nextSearchFocus !== issSearchFocusRef.current) {
+      issSearchFocusRef.current = nextSearchFocus;
+      setIssSearchFocus(nextSearchFocus);
+    }
 
     const issInFocus = resolveIssFocusActive({
       navTargetId,
@@ -207,7 +216,7 @@ export function IssMesh() {
           <primitive object={issModel} />
         </group>
 
-        {showLabels && (
+        {showLabels && issSearchFocus && (
           <BodyLabel
             id="iss"
             navTargetId="iss"

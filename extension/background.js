@@ -31,9 +31,7 @@ const FULLSCREEN_RECOVERY_DELAY_MS = 450;
 const FULLSCREEN_REQUEST_COOLDOWN_MS = 2500;
 const SCREENSAVER_OPEN_GRACE_MS = 4_000;
 const ONLINE_PROBE_TIMEOUT_MS = 2500;
-const OFFLINE_SCREENSAVER_PAGE = "screensaver.html";
-const PREMIUM_OFFLINE_SCREENSAVER_PAGE = "screensaver-premium.html";
-const REACT_OFFLINE_SCREENSAVER_PAGE = "screensaver-react.html";
+const OFFLINE_SCREENSAVER_PAGE = "screensaver-react.html";
 const PREMIUM_VERIFY_PATH = "/api/premium/verify";
 const PREMIUM_RESTORE_PATH = "/api/premium/restore";
 const PREMIUM_WINDOW_WIDTH = 420;
@@ -63,11 +61,7 @@ function isExtensionScreensaverPageSender(sender) {
   try {
     const pathname = new URL(sender.url).pathname;
     if (pathname.endsWith("/popup.html")) return false;
-    return (
-      pathname.endsWith(`/${OFFLINE_SCREENSAVER_PAGE}`) ||
-      pathname.endsWith(`/${PREMIUM_OFFLINE_SCREENSAVER_PAGE}`) ||
-      pathname.endsWith(`/${REACT_OFFLINE_SCREENSAVER_PAGE}`)
-    );
+    return pathname.endsWith(`/${OFFLINE_SCREENSAVER_PAGE}`);
   } catch {
     return false;
   }
@@ -96,8 +90,9 @@ function sendMessageResponse(sendResponse, payload) {
   }
 }
 
-function isPremiumPlan(settings) {
-  return settings.plan === "premium";
+function isPremiumPlan(_settings) {
+  // Full flight is standard for every install (paid Premium retired).
+  return true;
 }
 
 function allowedPremiumSender(url) {
@@ -132,76 +127,16 @@ async function savePremiumEntitlement(entitlement, payload) {
   ]);
 }
 
-async function tryRestorePremium({ interactive = false } = {}) {
-  const local = await chrome.storage.local.get({
-    premiumEntitlement: "",
-    premiumInstallId: "",
-  });
-  if (local.premiumEntitlement) return { ok: true, restored: false };
-
-  const accessToken = await getChromeAccessTokenForRestore(interactive);
-  if (!accessToken) {
-    return {
-      ok: false,
-      restored: false,
-      needsAuth: true,
-      error: interactive
-        ? "Chrome sign-in was cancelled or unavailable."
-        : "Sign in with Chrome to restore Premium.",
-    };
-  }
-
-  const installId = local.premiumInstallId || (await getPremiumInstallId());
-  const res = await fetch(premiumRestoreUrl(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify({
-      extensionId: chrome.runtime.id,
-      installId,
-      accessToken,
-    }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.entitlement) {
-    return { ok: false, restored: false, error: data?.error };
-  }
-
-  const payload = await verifyPremiumEntitlementWithServer(data.entitlement);
-  if (
-    payload.product !== "orbit-premium" ||
-    payload.plan !== "premium" ||
-    payload.extensionId !== chrome.runtime.id ||
-    payload.installId !== installId
-  ) {
-    throw new Error("Invalid restore entitlement.");
-  }
-
-  await savePremiumEntitlement(data.entitlement, payload);
-  return { ok: true, restored: true };
+async function tryRestorePremium({ interactive: _interactive = false } = {}) {
+  // Paid Premium + Chrome identity restore retired — flight is free for all.
+  return {
+    ok: true,
+    restored: false,
+    retired: true,
+  };
 }
 
-async function verifyStoredPremium() {
-  const local = await chrome.storage.local.get({
-    premiumEntitlement: "",
-    premiumInstallId: "",
-  });
-  if (!local.premiumEntitlement) return { ok: true, active: false };
-
-  try {
-    await verifyPremiumEntitlementWithServer(local.premiumEntitlement);
-    return { ok: true, active: true };
-  } catch {
-    await chrome.storage.local.set({ premiumEntitlement: "" });
-    await chrome.storage.sync.set({ plan: "basic" });
-    return { ok: true, active: false };
-  }
-}
-
-/** Startup / popup: verify token + silent restore only (no OAuth consent UI). */
 async function syncPremiumOnStartup() {
-  const verified = await verifyStoredPremium();
-  if (verified.active) return { ok: true, restored: false };
   return tryRestorePremium({ interactive: false });
 }
 
@@ -350,21 +285,18 @@ async function getSettings() {
       ? { adminPremiumOverride: false, premiumEntitlement: "" }
       : { premiumEntitlement: "" },
   );
-  const hasEntitlement =
-    typeof local.premiumEntitlement === "string" &&
-    local.premiumEntitlement.length > 0;
-  const plan =
-    (ALLOW_ADMIN_PREMIUM_OVERRIDE && local.adminPremiumOverride) ||
-    (stored.plan === "premium" && hasEntitlement)
-      ? "premium"
-      : "basic";
+  // Paid Premium retired — every install gets full flight features.
   const settings = {
     ...DEFAULTS,
     ...stored,
-    plan,
+    plan: "premium",
   };
   if (ALLOW_ADMIN_PREMIUM_OVERRIDE) {
     settings.adminPremiumOverride = Boolean(local.adminPremiumOverride);
+  }
+  // Keep entitlement string for legacy restore / multiplayer headers if present.
+  if (typeof local.premiumEntitlement === "string") {
+    settings.premiumEntitlement = local.premiumEntitlement;
   }
   return settings;
 }
@@ -467,9 +399,7 @@ function isScreensaverUrl(url) {
     const extensionOrigin = new URL(chrome.runtime.getURL("")).origin;
     if (
       parsed.origin === extensionOrigin &&
-      (parsed.pathname.endsWith(`/${OFFLINE_SCREENSAVER_PAGE}`) ||
-        parsed.pathname.endsWith(`/${PREMIUM_OFFLINE_SCREENSAVER_PAGE}`) ||
-        parsed.pathname.endsWith(`/${REACT_OFFLINE_SCREENSAVER_PAGE}`))
+      parsed.pathname.endsWith(`/${OFFLINE_SCREENSAVER_PAGE}`)
     ) {
       return true;
     }
@@ -510,17 +440,14 @@ function uniqueScreensaverInstances(instances) {
   return unique;
 }
 
+/**
+ * Rediscover packaged offline screensaver pages only.
+ * Do not scan all planets.ooo tabs — a manual ?screensaver=1 tab in a normal
+ * multi-tab window must never be treated as "ours" to close wholesale.
+ */
 async function queryScreensaverInstances() {
   const extensionBase = chrome.runtime.getURL("");
-  const patterns = [
-    `${extensionBase}${OFFLINE_SCREENSAVER_PAGE}`,
-    `${extensionBase}${PREMIUM_OFFLINE_SCREENSAVER_PAGE}`,
-    `${extensionBase}${REACT_OFFLINE_SCREENSAVER_PAGE}`,
-    "https://www.planets.ooo/*",
-    "https://planets.ooo/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-  ];
+  const patterns = [`${extensionBase}${OFFLINE_SCREENSAVER_PAGE}`];
 
   const tabs = await tabsQuery({ url: patterns }).catch(() => []);
   return tabs
@@ -528,21 +455,49 @@ async function queryScreensaverInstances() {
     .map((tab, index) => ({
       tabId: tab.id,
       windowId: tab.windowId,
+      // Packaged pages are always in extension-owned contexts.
+      ownedPopup: true,
       displayId: `existing-${tab.windowId}`,
       displayName: index === 0 ? "Existing screensaver" : `Existing screensaver ${index + 1}`,
     }));
 }
 
+/**
+ * Close screensaver instances without harming other user tabs.
+ * - ownedPopup / single-tab popup → may remove the window
+ * - otherwise → remove only the screensaver tab
+ */
 async function closeInstances(instances) {
   await Promise.all(
     instances.map(async (instance) => {
       try {
-        if (instance.windowId != null) {
+        if (instance.ownedPopup && instance.windowId != null) {
           await windowsRemove(instance.windowId);
           return;
         }
+
         if (instance.tabId != null) {
           await tabsRemove(instance.tabId);
+          return;
+        }
+
+        if (instance.windowId == null) return;
+
+        const win = await windowsGet(instance.windowId).catch(() => null);
+        const tabs = await tabsQuery({ windowId: instance.windowId }).catch(
+          () => [],
+        );
+        const screensaverTabs = tabs.filter((tab) =>
+          isScreensaverUrl(tab?.url),
+        );
+
+        if (win?.type === "popup" && tabs.length <= 1) {
+          await windowsRemove(instance.windowId);
+          return;
+        }
+
+        for (const tab of screensaverTabs) {
+          if (tab.id != null) await tabsRemove(tab.id);
         }
       } catch {
         // It may already be closed.
@@ -609,18 +564,8 @@ function buildPlanetsUrl(settings) {
   }
 }
 
-function buildBasicOfflineScreensaverUrl(settings) {
+function buildOfflineScreensaverUrl(settings) {
   const url = new URL(chrome.runtime.getURL(OFFLINE_SCREENSAVER_PAGE));
-  url.searchParams.set("screensaver", "1");
-  url.searchParams.set("offline", "1");
-  url.searchParams.set("flight", "0");
-  url.searchParams.set("flightKey", settings.flightKey || DEFAULTS.flightKey);
-  url.searchParams.set("exitKey", settings.exitKey || settings.flightKey || DEFAULTS.exitKey);
-  return url.toString();
-}
-
-function buildPremiumScreensaverUrl(settings) {
-  const url = new URL(chrome.runtime.getURL(REACT_OFFLINE_SCREENSAVER_PAGE));
   url.searchParams.set("screensaver", "1");
   url.searchParams.set("offline", "1");
   url.searchParams.set("flight", "1");
@@ -635,11 +580,7 @@ function isPackagedOfflineScreensaverUrl(url) {
     const parsed = new URL(url);
     const extensionOrigin = new URL(chrome.runtime.getURL("")).origin;
     if (parsed.origin !== extensionOrigin) return false;
-    return (
-      parsed.pathname.endsWith(`/${OFFLINE_SCREENSAVER_PAGE}`) ||
-      parsed.pathname.endsWith(`/${PREMIUM_OFFLINE_SCREENSAVER_PAGE}`) ||
-      parsed.pathname.endsWith(`/${REACT_OFFLINE_SCREENSAVER_PAGE}`)
-    );
+    return parsed.pathname.endsWith(`/${OFFLINE_SCREENSAVER_PAGE}`);
   } catch {
     return false;
   }
@@ -697,23 +638,12 @@ async function getScreensaverUrl(settings) {
     };
   }
 
-  if (isPremiumPlan(settings)) {
-    return {
-      url: buildPremiumScreensaverUrl(settings),
-      source: "packaged-react",
-      offline: true,
-      onlineUrl,
-      warning:
-        "PlanetsOOO is unavailable; using packaged offline Premium flight.",
-    };
-  }
-
   return {
-    url: buildBasicOfflineScreensaverUrl(settings),
-    source: "packaged-basic-offline",
+    url: buildOfflineScreensaverUrl(settings),
+    source: "packaged-react",
     offline: true,
     onlineUrl,
-    warning: "PlanetsOOO is unavailable; using packaged offline scenic mode.",
+    warning: "PlanetsOOO is unavailable; using packaged offline flight.",
   };
 }
 
@@ -834,6 +764,7 @@ async function launchScreensaver({ preview = false } = {}) {
       instances.push({
         windowId,
         tabId,
+        ownedPopup: true,
         displayId: "current",
         displayName: "Current display",
       });
@@ -858,6 +789,7 @@ async function launchScreensaver({ preview = false } = {}) {
       instances.push({
         windowId,
         tabId,
+        ownedPopup: true,
         displayId: display.id,
         displayName: displayLabel(display, index),
       });
@@ -1071,46 +1003,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === "restore-premium") {
-    if (!isPopupSender(sender) && !isExtensionPageSender(sender)) {
-      sendMessageResponse(sendResponse, { ok: false, error: "Untrusted sender." });
-      return false;
-    }
-    const interactive = Boolean(message.interactive);
-    const run = interactive
-      ? tryRestorePremium({ interactive: true })
-      : syncPremiumOnStartup();
-    run.then(
-      (result) => sendMessageResponse(sendResponse, result),
-      (err) =>
-        sendMessageResponse(sendResponse, {
-          ok: false,
-          restored: false,
-          error: err instanceof Error ? err.message : "Unable to restore Premium.",
-        }),
-    );
-    return true;
-  }
-
-  if (message.type === "open-premium-checkout") {
-    if (!isPopupSender(sender)) {
-      sendMessageResponse(sendResponse, { ok: false, error: "Untrusted sender." });
-      return false;
-    }
-    openPremiumCheckoutWindow(message.url).then(
-      (result) => sendMessageResponse(sendResponse, result),
-      (err) =>
-        sendMessageResponse(sendResponse, {
-          ok: false,
-          error:
-            err instanceof Error
-              ? err.message
-              : "Unable to open Premium checkout.",
-        }),
-    );
-    return true;
-  }
-
   if (message.type === "close") {
     if (!isTrustedScreensaverSender(sender)) {
       sendMessageResponse(sendResponse, { ok: false, error: "Untrusted sender." });
@@ -1267,35 +1159,11 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
     return true;
   }
 
-  if (message?.type !== "premium-entitlement") return false;
-  if (
-    typeof message.entitlement !== "string" ||
-    message.entitlement.length === 0 ||
-    message.entitlement.length > 16_384
-  ) {
-    sendResponse({ ok: false, error: "Invalid entitlement." });
+  // Paid Premium retired — ignore legacy entitlement messages (no storage / network).
+  if (message?.type === "premium-entitlement") {
+    sendResponse({ ok: true, plan: "premium", retired: true });
     return false;
   }
 
-  Promise.resolve()
-    .then(async () => {
-      const payload = await verifyPremiumEntitlementWithServer(message.entitlement);
-      if (
-        payload.product !== "orbit-premium" ||
-        payload.plan !== "premium" ||
-        payload.extensionId !== chrome.runtime.id
-      ) {
-        throw new Error("Invalid entitlement.");
-      }
-
-      await savePremiumEntitlement(message.entitlement, payload);
-      sendResponse({ ok: true, plan: "premium" });
-    })
-    .catch((err) => {
-      sendResponse({
-        ok: false,
-        error: err instanceof Error ? err.message : "Unable to save entitlement.",
-      });
-    });
-  return true;
+  return false;
 });

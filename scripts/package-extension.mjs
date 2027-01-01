@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
  * Package the Chrome extension for distribution.
  *
  * Produces a clean, versioned zip (e.g. dist/orbit-screensaver-2.5.2.zip) that
- * contains only the files Chrome needs to run — never the `offline-tour/`
- * bundle source, README, or other repo files.
+ * contains only the files Chrome needs to run — never offline source,
+ * README, or other repo files.
  *
  * By default uses `extension/manifest.store.json` (no localhost) for Chrome Web
  * Store uploads. Pass `--dev` to zip `extension/manifest.json` instead.
@@ -48,11 +48,7 @@ const INCLUDE = [
   "popup.css",
   "popup.js",
   "premiumIdentity.js",
-  "screensaver.html",
-  "screensaver.js",
   "screensaver.css",
-  "screensaver-premium.html",
-  "screensaver-premium.js",
   "screensaver-react.html",
   "screensaver-react.css",
   "screensaver-react.js",
@@ -185,18 +181,10 @@ for (const entry of INCLUDE) {
 
 writeManifest(path.join(stageDir, "manifest.json"), packagedManifest);
 
-if (!packageDev) {
-  const oauthId = packagedManifest.oauth2?.client_id ?? "";
-  if (
-    !oauthId ||
-    oauthId.includes("REPLACE_WITH_CHROME_EXTENSION_OAUTH_CLIENT_ID")
-  ) {
-    console.warn(
-      "\n⚠ Store zip OAuth client_id is still a placeholder.\n" +
-        "  Premium restore will fail until you package with:\n" +
-        "  CHROME_EXTENSION_OAUTH_CLIENT_ID=\"YOUR_ID.apps.googleusercontent.com\" npm run package:extension\n",
-    );
-  }
+if (!packageDev && packagedManifest.oauth2) {
+  console.warn(
+    "\n⚠ Store manifest still declares oauth2 — identity was retired; remove it.\n",
+  );
 }
 
 // --- Zip the staged tree ----------------------------------------------------

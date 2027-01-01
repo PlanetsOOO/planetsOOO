@@ -14,6 +14,8 @@ import {
 } from "@/lib/bodyLabelPick";
 import { flightReticleState } from "@/lib/flightReticleState";
 import { isExtensionScreensaverFlight } from "@/lib/screensaverConfig";
+import { isMobileFlightActive } from "@/lib/mobileTouchState";
+import { isXEmbedMode } from "@/lib/xEmbed";
 
 const VIEW_MARGIN = 0.02;
 const LABEL_OVERLAP_PADDING_PX = 3;
@@ -250,10 +252,12 @@ export function BodyLabel({
       record.visible = onScreen;
       scheduleLabelLayout();
     }
+    const aimSelect =
+      pointerLocked || isMobileFlightActive() || isXEmbedMode();
     syncBodyLabelPick(
       navTargetId,
       htmlRoot,
-      onScreen && navigationActive && showLabels,
+      onScreen && showLabels && (navigationActive || isXEmbedMode()),
     );
 
     const button = buttonRef.current;
@@ -261,8 +265,8 @@ export function BodyLabel({
       const reticleHover =
         onScreen &&
         showLabels &&
-        navigationActive &&
-        pointerLocked &&
+        (navigationActive || isXEmbedMode()) &&
+        aimSelect &&
         flightReticleState.targetId === navTargetId &&
         flightReticleState.viaLabel;
       const active =

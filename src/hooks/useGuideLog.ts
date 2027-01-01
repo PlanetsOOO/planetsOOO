@@ -7,6 +7,7 @@ import {
   type GuideLogSnapshot,
 } from "@/lib/ai/guideLogContext";
 import { staticGuideFactLines } from "@/lib/ai/guideLogFacts";
+import { isGuideDwellPhase } from "@/lib/ai/guideLogPrompt";
 import { useExplorer } from "@/context/ExplorerContext";
 
 const TELEMETRY_MS = 450;
@@ -30,6 +31,7 @@ async function fetchAiFactLines(
   snapshot: GuideLogSnapshot,
 ): Promise<string[]> {
   if (!snapshot.focusId || !snapshot.focusName) return [];
+  if (!isGuideDwellPhase(snapshot.phase)) return [];
 
   const key = focusCacheKey(snapshot)!;
   const cached = factCache.get(key);
@@ -47,6 +49,8 @@ async function fetchAiFactLines(
           focusId: snapshot.focusId,
           focusName: snapshot.focusName,
           phase: snapshot.phase,
+          simulationUtc: snapshot.simulationUtc,
+          viewerDistanceKm: snapshot.viewerDistanceKm,
         }),
       });
 
@@ -121,7 +125,8 @@ export function useGuideLog(enabled: boolean): string[] {
       });
       snapshotRef.current = snapshot;
 
-      const factKey = focusCacheKey(snapshot);
+      const dwell = isGuideDwellPhase(snapshot.phase);
+      const factKey = dwell ? focusCacheKey(snapshot) : null;
       const cachedFacts =
         factKey != null ? factCache.get(factKey)?.lines ?? [] : [];
 

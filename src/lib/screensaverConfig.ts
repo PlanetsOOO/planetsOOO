@@ -1,4 +1,5 @@
 import { CHROME_EXTENSION_ID } from "@/lib/chromeWebStore";
+import { multiplayerEnabled, onlineEnabled } from "@/lib/featureFlags";
 
 export interface ScreensaverConfig {
   active: boolean;
@@ -44,6 +45,7 @@ export function isExtensionScreensaverFlight(navigationActive: boolean): boolean
 /** Multiplayer requested via ?multiplayer=1 on web or extension when online. */
 export function isMultiplayerMode(): boolean {
   if (typeof window === "undefined") return false;
+  if (!multiplayerEnabled()) return false;
   const value = new URLSearchParams(window.location.search).get("multiplayer");
   return value === "1" || value === "true";
 }
@@ -54,6 +56,7 @@ export function isMultiplayerMode(): boolean {
  */
 export function isOnlineMode(): boolean {
   if (typeof window === "undefined") return false;
+  if (!onlineEnabled()) return false;
   const value = new URLSearchParams(window.location.search).get("online");
   return value === "1" || value === "true";
 }

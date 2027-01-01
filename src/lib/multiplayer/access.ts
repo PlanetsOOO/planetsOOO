@@ -9,11 +9,9 @@ import { getEffectiveSubscriptionForUser } from "@/lib/auth/effectiveSubscriptio
 import { isEmailVerified } from "@/lib/auth/emailVerification";
 import {
   getExtensionLink,
-  getPremiumPurchaseByInstall,
   getUserById,
 } from "@/lib/entitlements/store";
 import type { SubscriptionRecord } from "@/lib/entitlements/types";
-import { verifyPremiumEntitlement } from "@/lib/premium/entitlement";
 
 export type MultiplayerSurface = "web" | "extension";
 
@@ -31,7 +29,10 @@ export async function getWebSession(): Promise<UserSessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return verifySessionToken(token);
+  const payload = verifySessionToken(token);
+  // Cookie auth is user-session only — never accept extension-session as web cookie.
+  if (!payload || payload.kind !== "user-session") return null;
+  return payload;
 }
 
 export async function resolveUserFromExtensionSession(
@@ -39,8 +40,15 @@ export async function resolveUserFromExtensionSession(
 ): Promise<UserSessionPayload | null> {
   if (!sessionToken) return null;
   const payload = verifySessionToken(sessionToken);
-  if (!payload) return null;
+  if (!payload || payload.kind !== "extension-session") return null;
   return payload;
+}
+
+/** Server-side gate for web multiplayer mutations. */
+export async function requireWebMultiplayerAccess(
+  userId: string,
+): Promise<MultiplayerAccessResult> {
+  return canAccessMultiplayer({ surface: "web", userId });
 }
 
 export async function canAccessMultiplayer(input: {
@@ -108,34 +116,16 @@ export async function canAccessMultiplayer(input: {
   const link = await getExtensionLink(extensionId, installId);
   const linkedAccount = link?.userId === userId;
 
-  let extensionPremium = false;
-  const entitlementSecret = process.env.PREMIUM_ENTITLEMENT_SECRET?.trim();
-  if (input.premiumEntitlement && entitlementSecret) {
-    const payload = verifyPremiumEntitlement(
-      input.premiumEntitlement,
-      entitlementSecret,
-    );
-    extensionPremium =
-      payload != null &&
-      payload.extensionId === extensionId &&
-      payload.installId === installId;
-  }
-  if (!extensionPremium) {
-    const purchase = await getPremiumPurchaseByInstall(extensionId, installId);
-    extensionPremium = purchase != null;
-  }
+  // Paid extension Premium retired — every install is flight-capable.
+  const extensionPremium = true;
 
-  const multiplayer =
-    subscriptionActive && linkedAccount && extensionPremium;
+  const multiplayer = subscriptionActive && linkedAccount;
 
   let reason: string | undefined;
   if (!subscriptionActive) {
     reason = "An active Orbit Multiplayer subscription is required.";
   } else if (!linkedAccount) {
     reason = "Link this extension install to your planets.ooo account.";
-  } else if (!extensionPremium) {
-    reason =
-      "Orbit Premium extension purchase is required for extension multiplayer.";
   }
 
   return {

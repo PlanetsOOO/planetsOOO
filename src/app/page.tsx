@@ -1,5 +1,5 @@
-import { ExplorerClient } from "@/components/explorer/ExplorerClient";
+import { ExplorerLoader } from "@/components/explorer/ExplorerLoader";
 
 export default function Home() {
-  return <ExplorerClient />;
+  return <ExplorerLoader />;
 }

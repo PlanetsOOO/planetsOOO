@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { LeaderboardPanel } from "@/components/multiplayer/LeaderboardPanel";
+import { hideUnlessMultiplayerEnabled } from "@/lib/featureGate";
 
 export default function MultiplayerPage() {
+  hideUnlessMultiplayerEnabled();
   return (
     <main className="min-h-screen bg-[#030508] px-6 py-16 text-zinc-200">
       <div className="mx-auto max-w-3xl space-y-8">

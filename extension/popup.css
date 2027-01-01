@@ -99,27 +99,6 @@ form {
   cursor: not-allowed;
 }
 
-.premium-notice {
-  display: none;
-  margin: -0.1rem 0 0;
-  color: #a1a1aa;
-  font-size: 0.66rem;
-  line-height: 1.35;
-}
-
-.flight-section.is-basic .premium-notice {
-  display: block;
-}
-
-.premium-notice a {
-  color: #93c5fd;
-  text-decoration: none;
-}
-
-.premium-notice a:hover {
-  text-decoration: underline;
-}
-
 .premium-status {
   margin: 0.15rem 0 0;
   color: #86efac;

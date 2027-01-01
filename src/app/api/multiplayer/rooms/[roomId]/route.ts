@@ -6,9 +6,13 @@ import {
   updatePlayerState,
 } from "@/lib/multiplayer/roomStore";
 import { subscribeRoom } from "@/lib/multiplayer/roomStore";
-import { getWebSession } from "@/lib/multiplayer/access";
+import {
+  getWebSession,
+  requireWebMultiplayerAccess,
+} from "@/lib/multiplayer/access";
 import { getOrCreateProgression, updateProgression } from "@/lib/entitlements/store";
 import type { PlayerSyncState } from "@/lib/multiplayer/syncTypes";
+import { multiplayerApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -24,6 +28,20 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
+  const session = await getWebSession();
+  if (!session) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+  const access = await requireWebMultiplayerAccess(session.userId);
+  if (!access.multiplayer) {
+    return NextResponse.json(
+      { error: access.reason ?? "Multiplayer subscription required." },
+      { status: 403 },
+    );
+  }
+
   const { roomId } = await context.params;
   const url = new URL(request.url);
   if (url.searchParams.get("stream") === "1") {
@@ -66,9 +84,19 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+
+  const access = await requireWebMultiplayerAccess(session.userId);
+  if (!access.multiplayer) {
+    return NextResponse.json(
+      { error: access.reason ?? "Multiplayer subscription required." },
+      { status: 403 },
+    );
   }
 
   const { roomId } = await context.params;
@@ -109,9 +137,19 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+
+  const access = await requireWebMultiplayerAccess(session.userId);
+  if (!access.multiplayer) {
+    return NextResponse.json(
+      { error: access.reason ?? "Multiplayer subscription required." },
+      { status: 403 },
+    );
   }
 
   const { roomId } = await context.params;
@@ -133,9 +171,19 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+
+  const access = await requireWebMultiplayerAccess(session.userId);
+  if (!access.multiplayer) {
+    return NextResponse.json(
+      { error: access.reason ?? "Multiplayer subscription required." },
+      { status: 403 },
+    );
   }
 
   const { roomId } = await context.params;

@@ -3,10 +3,12 @@ import {
   buildVerifyEmailUrl,
   isEmailVerified,
   issueEmailVerification,
+  publicVerificationResponse,
 } from "@/lib/auth/emailVerification";
 import { sendVerificationEmail } from "@/lib/auth/sendEmail";
 import { getUserByEmail } from "@/lib/entitlements/store";
 import { verifyPassword } from "@/lib/auth/password";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -17,6 +19,8 @@ interface ResendBody {
 
 /** Resend verification — requires email + password so tokens aren't spammable. */
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   let body: ResendBody;
   try {
     body = (await request.json()) as ResendBody;
@@ -48,13 +52,10 @@ export async function POST(request: Request) {
   const issued = await issueEmailVerification(user);
   const verifyUrl = buildVerifyEmailUrl(issued.token);
   const mail = await sendVerificationEmail(user.email, verifyUrl);
+  const verification = publicVerificationResponse(mail, verifyUrl);
 
   return NextResponse.json({
     ok: true,
-    emailSent: mail.sent,
-    ...(mail.sent ? {} : { verifyUrl }),
-    message: mail.sent
-      ? "Check your email for a verification link."
-      : "Verify your email with the link below.",
+    ...verification,
   });
 }

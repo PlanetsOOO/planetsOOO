@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { LoginForm } from "@/components/account/LoginForm";
+import { hideUnlessAccountsEnabled } from "@/lib/featureGate";
 
 export default function LoginPage() {
+  hideUnlessAccountsEnabled();
   return (
     <main className="min-h-screen bg-[#030508] px-6 py-16 text-zinc-200">
       <div className="mx-auto max-w-3xl">

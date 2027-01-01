@@ -24,6 +24,7 @@ export function getPlanetApproachTextureUrl(
   id: PlanetId,
   tier: ApproachTextureTier,
 ): string {
+  // Uranus/Neptune: SSS ships 2k only — higher tiers 404 and settle via loader.
   return `/textures/${tier}_${PLANET_TEXTURE_STEM[id]}.jpg`;
 }
 

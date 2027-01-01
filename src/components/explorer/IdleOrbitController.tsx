@@ -26,7 +26,8 @@ import {
 import { discoveryAutopilotState } from "@/lib/discoveryAutopilot";
 import { inputKeys } from "@/lib/inputState";
 import { isMobileFlightActive, mobileTouchState } from "@/lib/mobileTouchState";
-import { isScreensaverMode } from "@/lib/screensaverConfig";
+import { onlineDivisionSpawnLook } from "@/lib/online/divisions";
+import { isOnlineMode, isScreensaverMode } from "@/lib/screensaverConfig";
 import {
   applyCameraAngles,
   cameraAnglesFromPosition,
@@ -133,6 +134,13 @@ export function IdleOrbitController({
       return;
     }
 
+    // Orbit Online: division spawn is applied by OnlineFlightBootstrap.
+    if (isOnlineMode()) {
+      idleOrbitState.active = false;
+      spawned.current = true;
+      return;
+    }
+
     applySpawnView();
     const earth = getPlanet("earth");
     defaultOrbitFrame(idleOrbitState.frame, earth.radius);
@@ -152,6 +160,22 @@ export function IdleOrbitController({
 
   useFrame((_, delta) => {
     if (!spawned.current || autoNavigating) return;
+
+    if (isOnlineMode()) {
+      if (onlineDivisionSpawnLook.pending) {
+        yawRef.current = onlineDivisionSpawnLook.yaw;
+        pitchRef.current = onlineDivisionSpawnLook.pitch;
+        applyCameraAngles(
+          camera,
+          yawRef.current,
+          pitchRef.current,
+          rollRef.current,
+        );
+        onlineDivisionSpawnLook.pending = false;
+      }
+      return;
+    }
+
     if (isScreensaverMode() && discoveryAutopilotActive) return;
     if (
       discoveryAutopilotActive &&

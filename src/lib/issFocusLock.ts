@@ -25,6 +25,16 @@ export function syncIssFocusLock(active: boolean, sim = getSimulationDate()): vo
   if (isIssOrbitLocked()) unlockIssOrbit();
 }
 
+/** Search bar (or label/reticle pick) has locked focus on the ISS. */
+export function resolveIssSearchFocusActive(): boolean {
+  const target = discoveryAutopilotState.currentTargetId;
+  return Boolean(
+    discoveryAutopilotState.searchFocusLocked &&
+      target &&
+      isIssTarget(target),
+  );
+}
+
 /** Search, scenic discovery, route planner, or autopilot fly-to on the ISS. */
 export function resolveIssFocusActive(signals: IssFocusSignals): boolean {
   if (

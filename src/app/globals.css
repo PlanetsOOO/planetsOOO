@@ -39,6 +39,16 @@ html.screensaver-mode * {
   cursor: none !important;
 }
 
+@keyframes online-collision-flash {
+  0%,
+  100% {
+    opacity: 0.28;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 html.screensaver-mode body > main {
   position: fixed;
   inset: 0;

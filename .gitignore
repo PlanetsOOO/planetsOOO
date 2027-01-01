@@ -39,8 +39,15 @@ yarn-error.log*
 .env*
 !.env.example
 
+# Private ops / vendor inventory — local only, never public docs or the site
+SERVICES.txt
+SERVICES.local.txt
+
 # local Python deps for texture scripts
 scripts/.pydeps/
+
+# local editor / agent files
+.claude/
 
 # vercel
 .vercel

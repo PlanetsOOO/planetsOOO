@@ -3,8 +3,12 @@ import {
   SESSION_COOKIE,
   signSessionToken,
 } from "@/lib/auth/session";
-import { verifyEmailVerifyToken } from "@/lib/auth/emailVerification";
+import {
+  matchesStoredEmailVerifyChallenge,
+  verifyEmailVerifyToken,
+} from "@/lib/auth/emailVerification";
 import { getUserById, updateUser } from "@/lib/entitlements/store";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -23,14 +27,24 @@ async function completeVerification(token: string) {
   }
 
   const user = await getUserById(payload.userId);
-  if (!user || user.email.trim().toLowerCase() !== payload.email) {
+  if (!user) {
     return {
       error:
-        "This verification link is valid, but the account could not be found. Please sign up again after Blob storage is connected (BLOB_STORE_ID) and redeployed.",
+        "This verification link does not match an account. Sign up again, then use the link sent to your email.",
       status: 400 as const,
     };
   }
 
+  const accountEmail = user.email.trim().toLowerCase();
+  if (accountEmail !== payload.email) {
+    return {
+      error:
+        "This verification link was not issued for the current account email.",
+      status: 400 as const,
+    };
+  }
+
+  // Already verified — allow session, but do not accept a mismatched challenge.
   if (
     typeof user.emailVerifiedAt === "number" &&
     user.emailVerifiedAt > 0
@@ -41,6 +55,14 @@ async function completeVerification(token: string) {
       email: user.email,
     });
     return { user, session, status: 200 as const, alreadyVerified: true };
+  }
+
+  if (!matchesStoredEmailVerifyChallenge(user, trimmed, payload)) {
+    return {
+      error:
+        "This verification link is invalid, expired, or was superseded. Sign in to resend a new link to your email.",
+      status: 400 as const,
+    };
   }
 
   const updated = await updateUser(user.id, {
@@ -62,6 +84,8 @@ async function completeVerification(token: string) {
 }
 
 export async function GET(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const token = new URL(request.url).searchParams.get("token") ?? "";
   const result = await completeVerification(token);
   if ("error" in result) {
@@ -84,6 +108,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   let body: { token?: string };
   try {
     body = (await request.json()) as { token?: string };

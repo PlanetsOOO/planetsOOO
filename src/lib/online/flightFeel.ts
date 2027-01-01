@@ -17,7 +17,9 @@ export const ONLINE_FLIGHT_FEEL: OnlineFlightFeel = {
   coastResponse: 2.2,
   maxThrust: 1.35,
   maxSpeed: 1.15,
-  lookSensitivity: 0.0026,
+  // Decisive interceptor authority — noticeably hotter than Basic free-flight,
+  // short of anything that induces nausea on quick corrections.
+  lookSensitivity: 0.0032,
   baseFov: 48,
-  rollSpeed: 1.35,
+  rollSpeed: 1.85,
 };

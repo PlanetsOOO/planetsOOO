@@ -4,9 +4,8 @@ import { useEffect, useState } from "react";
 
 /** True while the page tab is visible — used to pause WebGL when hidden. */
 export function useDocumentVisible(): boolean {
-  const [visible, setVisible] = useState(
-    () => typeof document === "undefined" || !document.hidden,
-  );
+  // Always start `true` so SSR and the first client paint match; sync after mount.
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     const sync = () => setVisible(!document.hidden);

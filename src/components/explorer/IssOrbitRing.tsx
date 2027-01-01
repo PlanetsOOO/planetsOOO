@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { getHeliocentricPosition } from "@/lib/astronomy/ephemeris";
@@ -8,6 +8,7 @@ import { isIssOrbitLocked, sampleIssGeocentricOrbitPath } from "@/lib/astronomy/
 import { getSimulationDate } from "@/lib/simulationTime";
 import { shouldRunThrottled } from "@/lib/throttledTick";
 import { RENDER_FRAME_PRIORITY } from "@/lib/renderFramePriority";
+import { resolveIssSearchFocusActive } from "@/lib/issFocusLock";
 import { StableOrbitLine } from "./StableOrbitLine";
 
 /** One LEO revolution — enough segments for a smooth ~400 km ring. */
@@ -24,6 +25,8 @@ export function IssOrbitRing() {
   );
   const earthHelio = useRef(new THREE.Vector3());
   const lockedRef = useRef(false);
+  const searchFocusRef = useRef(resolveIssSearchFocusActive());
+  const [searchFocus, setSearchFocus] = useState(searchFocusRef.current);
 
   const refreshGeocentricPath = (date = getSimulationDate()) => {
     const flat = sampleIssGeocentricOrbitPath(SEGMENTS, date);
@@ -41,6 +44,13 @@ export function IssOrbitRing() {
   }, [geocentricPoints]);
 
   useFrame(() => {
+    const nextSearchFocus = resolveIssSearchFocusActive();
+    if (nextSearchFocus !== searchFocusRef.current) {
+      searchFocusRef.current = nextSearchFocus;
+      setSearchFocus(nextSearchFocus);
+    }
+    if (!nextSearchFocus) return;
+
     const locked = isIssOrbitLocked();
     if (locked && !lockedRef.current) {
       refreshGeocentricPath();
@@ -58,6 +68,8 @@ export function IssOrbitRing() {
     }
     absolutePoints[SEGMENTS].copy(absolutePoints[0]);
   }, RENDER_FRAME_PRIORITY.bodies);
+
+  if (!searchFocus) return null;
 
   return (
     <StableOrbitLine

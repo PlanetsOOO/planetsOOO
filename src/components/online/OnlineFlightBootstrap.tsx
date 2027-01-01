@@ -3,11 +3,13 @@
 import { useEffect, useRef } from "react";
 import { useExplorer } from "@/context/ExplorerContext";
 import { useOnline } from "@/context/OnlineContext";
+import { idleOrbitState } from "@/lib/idleOrbitState";
+import { applyOnlineDivisionSpawn } from "@/lib/online/divisions";
 import { isOnlineMode } from "@/lib/screensaverConfig";
 
 /**
- * After faction pick: disable scenic autopilot and prepare spacecraft flight.
- * Pointer lock still requires a click (browser gesture) — HUD prompts the pilot.
+ * After faction pick: spawn in the faction’s home division, disable scenic
+ * autopilot, and prepare spacecraft flight. Pointer lock still needs a click.
  */
 export function OnlineFlightBootstrap() {
   const { enabled, access } = useOnline();
@@ -19,25 +21,29 @@ export function OnlineFlightBootstrap() {
     dismissInfo,
     setMenuOpen,
   } = useExplorer();
-  const bootedRef = useRef(false);
+  const bootedFactionRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!enabled || !isOnlineMode()) return;
-    if (!access?.online || access.needsFaction) {
-      bootedRef.current = false;
+    if (!access?.online || access.needsFaction || !access.factionId) {
+      bootedFactionRef.current = null;
       return;
     }
-    if (bootedRef.current) return;
-    bootedRef.current = true;
+    if (bootedFactionRef.current === access.factionId) return;
+    bootedFactionRef.current = access.factionId;
+
+    applyOnlineDivisionSpawn(access.factionId);
+    idleOrbitState.active = false;
+    idleOrbitState.anchorId = "sun";
 
     setDiscoveryAutopilotActive(false);
     setShowOrbits(false);
     setShowLabels(true);
     dismissInfo();
     setMenuOpen(false);
-    // Ready for click-to-lock; do not force pointer lock without a gesture.
     setNavigationActive(false);
   }, [
+    access?.factionId,
     access?.needsFaction,
     access?.online,
     dismissInfo,

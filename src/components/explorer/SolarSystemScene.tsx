@@ -22,10 +22,17 @@ import { IdleOrbitController } from "./IdleOrbitController";
 import { TrackableFocusController } from "./TrackableFocusController";
 import { DiscoveryAutopilotController } from "./DiscoveryAutopilotController";
 import { EarthApproachController } from "./EarthApproachController";
+import { EarthAtmosphere } from "./EarthAtmosphere";
+import { EarthCloudDeck } from "./EarthCloudDeck";
+import { EarthTilePatch } from "./EarthTilePatch";
 import { FlightTargetSelector } from "./FlightTargetSelector";
 import { MultiplayerController } from "./MultiplayerController";
 import { RemotePlayerMarkers } from "./RemotePlayerMarkers";
+import { OnlineAsteroidFields } from "@/components/online/OnlineAsteroidFields";
 import { OnlineCockpitCamera } from "@/components/online/OnlineCockpitCamera";
+import { OnlineDepots } from "@/components/online/OnlineDepots";
+import { OnlineDistrictOverlay } from "@/components/online/OnlineDistrictOverlay";
+import { OnlineTrackables } from "@/components/online/OnlineTrackables";
 import { isMultiplayerMode, isOnlineMode } from "@/lib/screensaverConfig";
 import { initialSpawnAngles } from "@/lib/viewerState";
 
@@ -62,13 +69,21 @@ export function SolarSystemScene() {
 
         {showOrbits && <MoonOrbitRing />}
         {showOrbits && <IssOrbitRing />}
+        {onlineEnabled && showOrbits ? <OnlineDistrictOverlay /> : null}
 
         {PLANETS.map((planet) => (
           <PlanetMesh key={planet.id} config={planet} />
         ))}
 
+        <EarthAtmosphere />
+        <EarthCloudDeck />
+        <EarthTilePatch />
+
         <MoonMesh />
         <IssMesh />
+        {onlineEnabled ? <OnlineTrackables /> : null}
+        {onlineEnabled ? <OnlineDepots /> : null}
+        {onlineEnabled ? <OnlineAsteroidFields /> : null}
         {multiplayerEnabled ? <RemotePlayerMarkers /> : null}
       </FloatingOrigin>
 
@@ -81,11 +96,13 @@ export function SolarSystemScene() {
       {!onlineEnabled ? (
         <IdleOrbitController yawRef={yawRef} pitchRef={pitchRef} rollRef={rollRef} />
       ) : null}
-      <TrackableFocusController
-        yawRef={yawRef}
-        pitchRef={pitchRef}
-        rollRef={rollRef}
-      />
+      {!onlineEnabled ? (
+        <TrackableFocusController
+          yawRef={yawRef}
+          pitchRef={pitchRef}
+          rollRef={rollRef}
+        />
+      ) : null}
       {!onlineEnabled ? (
         <DiscoveryAutopilotController
           yawRef={yawRef}
@@ -98,11 +115,7 @@ export function SolarSystemScene() {
         pitchRef={pitchRef}
         rollRef={rollRef}
       />
-      <FlightTargetSelector
-        yawRef={yawRef}
-        pitchRef={pitchRef}
-        rollRef={rollRef}
-      />
+      <FlightTargetSelector />
       {multiplayerEnabled ? (
         <MultiplayerController yawRef={yawRef} pitchRef={pitchRef} />
       ) : null}

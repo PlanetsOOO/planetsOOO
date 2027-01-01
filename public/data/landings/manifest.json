@@ -1,4 +1,29 @@
 {
-  "version": 1,
+  "version": 3,
+  "description": "Earth approach visual stack: space (globe LOD) → atmosphere (Fresnel limb) → surface (camera-facing Mercator tiles). Globe never goes transparent. DEM cell cache reserved for landing cinematics.",
+  "phases": {
+    "space": "Opaque 2k→8k globe only",
+    "atmosphere": "Globe + additive limb haze (outside ~45,000 km AGL down through LEO)",
+    "surface": "Globe stays opaque; facing tiles below ~2,200 km AGL"
+  },
+  "streaming": {
+    "tileStartAltKm": 2200,
+    "tileFullAltKm": 900,
+    "zoomMin": 5,
+    "zoomMax": 12,
+    "sources": [
+      {
+        "zoomMax": 8,
+        "id": "nasa-gibs-bluemarble",
+        "credit": "NASA GIBS · Blue Marble Next Generation"
+      },
+      {
+        "zoomMin": 9,
+        "zoomMax": 12,
+        "id": "esri-world-imagery",
+        "credit": "Esri World Imagery"
+      }
+    ]
+  },
   "entries": []
 }
