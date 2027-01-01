@@ -7,3 +7,7 @@ scripts/.pydeps/
 /data/
 *.zip
 .cursor/
+.claude/
+.env*
+SERVICES.txt
+SERVICES.local.txt

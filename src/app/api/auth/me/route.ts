@@ -3,10 +3,13 @@ import { getWebSession } from "@/lib/multiplayer/access";
 import { getUserById, updateUser } from "@/lib/entitlements/store";
 import { getEffectiveSubscriptionForUser } from "@/lib/auth/effectiveSubscription";
 import { isEmailVerified } from "@/lib/auth/emailVerification";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
 export async function GET() {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ authenticated: false });
@@ -46,6 +49,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

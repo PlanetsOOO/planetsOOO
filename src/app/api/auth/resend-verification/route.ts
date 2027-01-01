@@ -8,6 +8,7 @@ import {
 import { sendVerificationEmail } from "@/lib/auth/sendEmail";
 import { getUserByEmail } from "@/lib/entitlements/store";
 import { verifyPassword } from "@/lib/auth/password";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,8 @@ interface ResendBody {
 
 /** Resend verification — requires email + password so tokens aren't spammable. */
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   let body: ResendBody;
   try {
     body = (await request.json()) as ResendBody;

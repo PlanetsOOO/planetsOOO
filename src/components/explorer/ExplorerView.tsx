@@ -38,6 +38,7 @@ import { XEmbedMobileControls } from "./XEmbedMobileControls";
 import { XEmbedFullscreen } from "./XEmbedFullscreen";
 import { XEmbedHint } from "./XEmbedHint";
 import { isXEmbedMode } from "@/lib/xEmbed";
+import { accountsEnabled } from "@/lib/featureFlags";
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -176,7 +177,7 @@ function ExplorerShell() {
       {showFullHud && <UtcClock />}
       {showSpeedHud && <SpeedHud />}
       {showSideMenus && <OptionsMenu />}
-      {showSideMenus && <AccountSidebar />}
+      {showSideMenus && accountsEnabled() ? <AccountSidebar /> : null}
       {showFullHud && <PlanetPanel />}
       {!screensaver && !onlineEnabled && <GuideLog />}
       {showWebsiteExplorer && showFullHud && <NavigationHint />}

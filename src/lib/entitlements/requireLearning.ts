@@ -5,6 +5,7 @@ import { getUserById } from "@/lib/entitlements/store";
 import { hasLearningAccess } from "@/lib/entitlements/tiers";
 import { tierPreviewFromRequest } from "@/lib/entitlements/tierPreview";
 import { getWebSession } from "@/lib/multiplayer/access";
+import { accountsEnabled } from "@/lib/featureFlags";
 
 function denied(): NextResponse {
   return NextResponse.json(
@@ -21,6 +22,9 @@ function denied(): NextResponse {
 export async function requireLearningAccess(
   request: Request,
 ): Promise<NextResponse | null> {
+  // Public explorer while accounts are off: Guide and tour planner stay available.
+  if (!accountsEnabled()) return null;
+
   const preview = tierPreviewFromRequest(request);
   if (preview) {
     return hasLearningAccess({ active: true, tier: preview }) ? null : denied();

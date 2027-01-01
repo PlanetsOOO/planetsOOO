@@ -15,6 +15,7 @@ import {
   rateLimit,
   rateLimitResponse,
 } from "@/lib/security/rateLimit";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -26,6 +27,8 @@ interface LinkBody {
 
 /** Issue a short-lived CSRF challenge for the confirm-link UI. */
 export async function GET(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
@@ -63,6 +66,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });

@@ -371,7 +371,12 @@ export function FlightControls({
         exitAutopilot();
         discoveryActiveRef.current = false;
         autoNavigatingRef.current = false;
-        void el.requestPointerLock();
+        if (isXEmbedMode()) {
+          navigationActiveRef.current = true;
+          setNavigationActive(true);
+        } else {
+          void el.requestPointerLock();
+        }
         trackKey(key, true);
         return;
       }

@@ -6,10 +6,13 @@ import {
   readPremiumEntitlementFromHeader,
   resolveUserFromExtensionSession,
 } from "@/lib/multiplayer/access";
+import { multiplayerApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const url = new URL(request.url);
   const surfaceParam = url.searchParams.get("surface");
   const surface =

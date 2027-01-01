@@ -8,6 +8,7 @@ import {
   verifyEmailVerifyToken,
 } from "@/lib/auth/emailVerification";
 import { getUserById, updateUser } from "@/lib/entitlements/store";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -83,6 +84,8 @@ async function completeVerification(token: string) {
 }
 
 export async function GET(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const token = new URL(request.url).searchParams.get("token") ?? "";
   const result = await completeVerification(token);
   if ("error" in result) {
@@ -105,6 +108,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   let body: { token?: string };
   try {
     body = (await request.json()) as { token?: string };

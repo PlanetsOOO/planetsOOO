@@ -10,6 +10,7 @@ import {
   resolveProductTier,
 } from "@/lib/entitlements/tiers";
 import { useOnlineMode } from "@/hooks/useExplorerModeFlags";
+import { accountsEnabled, onlineEnabled } from "@/lib/featureFlags";
 import { onlineHudChrome } from "@/lib/online/hudChrome";
 import { isExtensionPackaged } from "@/lib/screensaverConfig";
 import { useMobileLandscape } from "@/hooks/useMobileLandscape";
@@ -47,6 +48,8 @@ export function OptionsMenu() {
   } = useExplorer();
   const panelRef = useRef<HTMLDivElement>(null);
   const website = !isExtensionPackaged();
+  const accountsOn = accountsEnabled();
+  const onlineOn = onlineEnabled();
   const mobileLandscape = useMobileLandscape();
   const mobileOnline = website && mobileLandscape;
   // Website desktop: menu only in browse mode (and Online lobby). Mobile + extension: always.
@@ -54,9 +57,11 @@ export function OptionsMenu() {
 
   // Wait for auth before unlocking Learning+ on web (SSR + first paint = Free).
   const subscription =
-    website && auth?.ready ? (auth.subscription ?? null) : null;
-  // Extension keeps planner/Guide (Premium offline product). Web: Learning+.
-  const learningUnlocked = !website || hasLearningAccess(subscription);
+    website && accountsOn && auth?.ready ? (auth.subscription ?? null) : null;
+  // Extension keeps planner/Guide. Website: Learning+ when accounts are on;
+  // public planner/Guide while accounts stay off.
+  const learningUnlocked =
+    !website || !accountsOn || hasLearningAccess(subscription);
   const gamingUnlocked = !website || hasGamingAccess(subscription);
   const productTier = website
     ? resolveProductTier(subscription)
@@ -158,7 +163,7 @@ export function OptionsMenu() {
             </>
           ) : (
             <>
-              {website ? (
+              {website && accountsOn ? (
                 <p className="mb-2 font-mono text-[9px] uppercase tracking-[0.22em] text-zinc-600">
                   {productTier === "free"
                     ? "Free"
@@ -241,7 +246,7 @@ export function OptionsMenu() {
                 checked={paused}
                 onChange={setPaused}
               />
-              {website && gamingUnlocked ? (
+              {website && onlineOn && accountsOn && gamingUnlocked ? (
                 <a
                   href="/online"
                   className="mt-3 block rounded-md border border-cyan-300/15 bg-cyan-500/5 px-3 py-2 text-center text-[11px] text-cyan-100/80 transition-colors hover:border-cyan-300/25 hover:bg-cyan-500/10"
@@ -309,7 +314,7 @@ export function OptionsMenu() {
                   </label>
                 </>
               )}
-              {website && !auth?.authenticated && (
+              {website && accountsOn && !auth?.authenticated && (
                 <a
                   href="/login"
                   className="mt-4 block rounded-md border border-white/8 bg-white/[0.03] px-3 py-2 text-center text-xs text-zinc-300 transition-colors hover:border-white/15 hover:bg-white/[0.06] hover:text-zinc-100"

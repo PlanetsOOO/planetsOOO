@@ -46,6 +46,9 @@ SERVICES.local.txt
 # local Python deps for texture scripts
 scripts/.pydeps/
 
+# local editor / agent files
+.claude/
+
 # vercel
 .vercel
 

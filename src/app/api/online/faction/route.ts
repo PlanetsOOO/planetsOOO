@@ -11,6 +11,7 @@ import {
   getFactionById,
   isOrbitFactionId,
 } from "@/lib/online/factions";
+import { onlineApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ interface FactionBody {
 }
 
 export async function GET() {
+  const blocked = onlineApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session?.userId) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
@@ -32,6 +35,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const blocked = onlineApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session?.userId) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
