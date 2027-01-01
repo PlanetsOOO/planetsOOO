@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/passwordReset";
 import { sendPasswordResetEmail } from "@/lib/auth/sendEmail";
 import { getUserByEmail } from "@/lib/entitlements/store";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,8 @@ interface Body {
  * Always returns a generic success message (no account enumeration).
  */
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   try {
     let body: Body;
     try {

@@ -91,6 +91,7 @@ import {
 import { RENDER_FRAME_PRIORITY } from "@/lib/renderFramePriority";
 import { viewerPosition } from "@/lib/viewerState";
 import { lightspeedState, resetLightspeedState } from "@/lib/warpState";
+import { approachGovernorEnabled } from "@/lib/featureFlags";
 
 const MOUSE_SENSITIVITY = 0.0022;
 const WHEEL_LOOK_SENSITIVITY = 0.00018;
@@ -371,7 +372,12 @@ export function FlightControls({
         exitAutopilot();
         discoveryActiveRef.current = false;
         autoNavigatingRef.current = false;
-        void el.requestPointerLock();
+        if (isXEmbedMode()) {
+          navigationActiveRef.current = true;
+          setNavigationActive(true);
+        } else {
+          void el.requestPointerLock();
+        }
         trackKey(key, true);
         return;
       }
@@ -951,8 +957,9 @@ export function FlightControls({
       );
     }
 
-    // The X player skips approach slowdowns and Earth entry braking.
-    const approachLimits = !isXEmbedMode();
+    // Manual flight keeps full boost / lightspeed / ludicrous near bodies
+    // unless the approach governor flag is turned back on.
+    const approachLimits = approachGovernorEnabled();
 
     // Earth regimes: space → atmosphere entry corridor → surface.
     const earthRegime = inFlightMode
@@ -1287,7 +1294,7 @@ export function FlightControls({
 
     viewerPosition.addScaledVector(vel, dt);
 
-    if (surfaceFlight && earthFlightRegimeState.earthCenter) {
+    if (earthFlightRegimeState.earthCenter) {
       enforceEarthSurfaceFloor(
         earthFlightRegimeState.earthCenter,
         earthFlightRegimeState.radial,

@@ -13,6 +13,7 @@ import {
   rateLimit,
   rateLimitResponse,
 } from "@/lib/security/rateLimit";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,8 @@ interface SignupBody {
 }
 
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   try {
     const limited = rateLimit({
       key: `auth:signup:${clientIpFromRequest(request)}`,

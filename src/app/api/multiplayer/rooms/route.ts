@@ -9,6 +9,7 @@ import {
 } from "@/lib/multiplayer/access";
 import { getOrCreateProgression, updateProgression } from "@/lib/entitlements/store";
 import type { PlayerSyncState } from "@/lib/multiplayer/syncTypes";
+import { multiplayerApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -19,10 +20,14 @@ interface CreateBody {
 }
 
 export async function GET() {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   return NextResponse.json({ rooms: listPublicRooms() });
 }
 
 export async function POST(request: Request) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });

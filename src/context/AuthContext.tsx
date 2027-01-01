@@ -16,6 +16,7 @@ import {
   resolveProductTier,
   type ProductTier,
 } from "@/lib/entitlements/tiers";
+import { accountsEnabled } from "@/lib/featureFlags";
 
 export type SubscriptionSource = "admin" | "stripe" | "none";
 
@@ -76,6 +77,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    if (!accountsEnabled()) {
+      setAuthenticated(false);
+      setUser(null);
+      setSubscription(null);
+      setReady(true);
+      return;
+    }
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       const data = (await res.json()) as MeResponse;
@@ -95,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const logout = useCallback(async () => {
+    if (!accountsEnabled()) return;
     await fetch("/api/auth/logout", { method: "POST" });
     setAuthenticated(false);
     setUser(null);
@@ -102,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setMarketingOptIn = useCallback(async (next: boolean) => {
+    if (!accountsEnabled()) return false;
     const res = await fetch("/api/auth/me", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

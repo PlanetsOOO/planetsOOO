@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { ExtensionLinkClient } from "./ExtensionLinkClient";
 import { CHROME_EXTENSION_ID_RE, UUID_RE } from "@/lib/premium/validation";
+import { hideUnlessAccountsEnabled } from "@/lib/featureGate";
 
 export default async function ExtensionAuthPage({
   searchParams,
 }: {
   searchParams: Promise<{ extensionId?: string; installId?: string }>;
 }) {
+  hideUnlessAccountsEnabled();
   const params = await searchParams;
   const extensionId = params.extensionId?.trim() ?? "";
   const installId = params.installId?.trim() ?? "";

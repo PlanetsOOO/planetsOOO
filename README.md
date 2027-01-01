@@ -53,12 +53,21 @@ cp .env.example .env
 
 Set `XAI_API_KEY` in `.env` for `/api/ai/guide` and `/api/ai/imagine`. The app runs without it; those routes return a helpful error instead.
 
+### Launch flags
+
+These stay **off** when unset. Set a flag to `1` only when that feature is ready:
+
+- `NEXT_PUBLIC_ENABLE_ACCOUNTS`
+- `NEXT_PUBLIC_ENABLE_MULTIPLAYER`
+- `NEXT_PUBLIC_ENABLE_ONLINE`
+- `NEXT_PUBLIC_ENABLE_APPROACH_GOVERNOR`
+
 ## Deployment
 
 This app is designed for [Vercel](https://vercel.com):
 
 1. Import the GitHub repository
-2. Add `XAI_API_KEY` (and optional `XAI_MODEL`, `XAI_BASE_URL`) under **Environment Variables**
+2. Add `XAI_API_KEY` (and optional `XAI_MODEL`, `XAI_BASE_URL`) under **Environment Variables**. Leave `NEXT_PUBLIC_ENABLE_ACCOUNTS`, `NEXT_PUBLIC_ENABLE_MULTIPLAYER`, `NEXT_PUBLIC_ENABLE_ONLINE`, and `NEXT_PUBLIC_ENABLE_APPROACH_GOVERNOR` unset for the public explorer launch.
 3. Deploy — Next.js is auto-detected
 4. Add your custom domain under **Settings → Domains**
 

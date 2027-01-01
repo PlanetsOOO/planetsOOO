@@ -9,6 +9,7 @@ import {
   signSessionToken,
 } from "@/lib/auth/session";
 import { getUserById, updateUser } from "@/lib/entitlements/store";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,8 @@ interface Body {
 }
 
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   try {
     let body: Body;
     try {

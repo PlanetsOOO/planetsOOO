@@ -11,6 +11,7 @@ import { discoveryAutopilotState } from "@/lib/discoveryAutopilot";
 import { useOnlineMode } from "@/hooks/useExplorerModeFlags";
 import { onlineHudChrome } from "@/lib/online/hudChrome";
 import { isExtensionPackaged } from "@/lib/screensaverConfig";
+import { accountsEnabled, multiplayerEnabled, onlineEnabled } from "@/lib/featureFlags";
 import { useMobileLandscape } from "@/hooks/useMobileLandscape";
 
 /**
@@ -62,6 +63,7 @@ export function AccountSidebar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  if (!accountsEnabled()) return null;
   if (!website || !auth?.ready || !auth.authenticated || !auth.user) {
     return null;
   }
@@ -136,8 +138,10 @@ export function AccountSidebar() {
 
           <nav className="mt-3 space-y-1 border-t border-white/5 pt-3">
             <SidebarLink href="/account">Account settings</SidebarLink>
-            <SidebarLink href="/online">Orbit Online</SidebarLink>
-            {subscribed ? (
+            {onlineEnabled() ? (
+              <SidebarLink href="/online">Orbit Online</SidebarLink>
+            ) : null}
+            {subscribed && multiplayerEnabled() ? (
               <SidebarLink href="/?multiplayer=1">Multiplayer explorer</SidebarLink>
             ) : null}
             <SidebarLink href="/extension">Chrome extension</SidebarLink>

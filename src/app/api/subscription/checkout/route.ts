@@ -3,10 +3,13 @@ import Stripe from "stripe";
 import { requiredEnv } from "@/lib/env/serverSecrets";
 import { getWebSession } from "@/lib/multiplayer/access";
 import { getUserById, updateUser } from "@/lib/entitlements/store";
+import { accountsApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const blocked = accountsApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });

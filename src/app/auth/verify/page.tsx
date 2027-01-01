@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { VerifyEmailClient } from "./VerifyEmailClient";
+import { hideUnlessAccountsEnabled } from "@/lib/featureGate";
 
 export default async function VerifyEmailPage({
   searchParams,
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
+  hideUnlessAccountsEnabled();
   const params = await searchParams;
   const token = params.token?.trim() ?? "";
 

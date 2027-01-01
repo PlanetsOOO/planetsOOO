@@ -32,20 +32,24 @@ export function parseTierPreview(
 
 export function readClientTierPreview(): ProductTier | null {
   if (typeof window === "undefined" || !tierPreviewAllowed()) return null;
-  const params = new URLSearchParams(window.location.search);
-  if (params.has("tier")) {
-    const raw = params.get("tier");
-    if (!raw || raw === "off") {
-      sessionStorage.removeItem(TIER_PREVIEW_STORAGE_KEY);
-      return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("tier")) {
+      const raw = params.get("tier");
+      if (!raw || raw === "off") {
+        sessionStorage.removeItem(TIER_PREVIEW_STORAGE_KEY);
+        return null;
+      }
+      const parsed = parseTierPreview(raw);
+      if (parsed) {
+        sessionStorage.setItem(TIER_PREVIEW_STORAGE_KEY, parsed);
+        return parsed;
+      }
     }
-    const parsed = parseTierPreview(raw);
-    if (parsed) {
-      sessionStorage.setItem(TIER_PREVIEW_STORAGE_KEY, parsed);
-      return parsed;
-    }
+    return parseTierPreview(sessionStorage.getItem(TIER_PREVIEW_STORAGE_KEY));
+  } catch {
+    return null;
   }
-  return parseTierPreview(sessionStorage.getItem(TIER_PREVIEW_STORAGE_KEY));
 }
 
 export function tierPreviewRequestHeaders(): Record<string, string> {

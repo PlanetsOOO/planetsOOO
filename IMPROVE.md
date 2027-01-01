@@ -166,6 +166,8 @@ Keep the last ~10 entries. Delete rows that no longer teach you anything.
 | 2026-12-29 | X-frame showed a blank screen while loading | Show the Earth thumbnail over `/embed` and fade it out once the scene has drawn | `/embed` with delayed textures holds the poster, then fades to the 3D view; the WebGL fallback also clears it |
 | 2026-12-29 | X-frame phone controls hid L1 and could not leave ludicrous | Add X-only touch controls with a joystick/tilt switch and toggleable speed buttons; stop touch input from sticking in the key set | Touch-emulated `/embed`: stick flies and stops on release; 100× c and 1× c switch and exit to 0; tilt steers |
 | 2026-12-30 | Centered X-frame labels could not start label flight, and the speed readout stayed up | Tap a centered label to travel there; hide the speed readout during label and route flights; stick thrust leaves that flight | Touch `/embed`: centered Earth brightens, tap flies in, speed hides, stick brings speed back; `/` label click hides speed too |
+| 2027-01-01 | X card launch still exposed unfinished accounts and Online | Gate those features behind unset-off flags; match card title; drop preview label | `/x` HTML has player tags and no stream; `/login` and `?online=1` stay closed with flags unset |
+| 2027-01-01 | Manual lightspeed felt throttled near planets | Leave approach governor off by default; keep Earth hard floor only | Shift+W / Shift+F hold full speed past planets; flag can restore the old slow-down |
 
 ---
 

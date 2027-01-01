@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { ResetPasswordForm } from "@/components/account/ResetPasswordForm";
+import { hideUnlessAccountsEnabled } from "@/lib/featureGate";
 
 export default async function ResetPasswordPage({
   searchParams,
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
+  hideUnlessAccountsEnabled();
   const params = await searchParams;
   const token = params.token?.trim() ?? "";
 

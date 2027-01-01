@@ -12,6 +12,7 @@ import {
 } from "@/lib/multiplayer/access";
 import { getOrCreateProgression, updateProgression } from "@/lib/entitlements/store";
 import type { PlayerSyncState } from "@/lib/multiplayer/syncTypes";
+import { multiplayerApiGuard } from "@/lib/featureGate";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,8 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
@@ -81,6 +84,8 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
@@ -132,6 +137,8 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
@@ -164,6 +171,8 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ roomId: string }> },
 ) {
+  const blocked = multiplayerApiGuard();
+  if (blocked) return blocked;
   const session = await getWebSession();
   if (!session) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });

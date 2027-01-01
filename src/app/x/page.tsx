@@ -2,28 +2,33 @@ import type { Metadata } from "next";
 import { XCardPreview } from "@/components/x/XCardPreview";
 import { X_CARD_THUMBNAIL } from "@/lib/xEmbed";
 
-const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.planets.ooo";
+const site = "https://www.planets.ooo";
+const thumbnail = `${site}${X_CARD_THUMBNAIL}`;
+const cardTitle = "Planets | Orbit Explorer";
+const cardDescription = "Press play to look around the solar system.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),
-  title: "Orbit — fly the solar system",
-  description: "Press play to look around the solar system.",
+  title: cardTitle,
+  description: cardDescription,
   twitter: {
     card: "player",
-    title: "Orbit — fly the solar system",
-    description: "Press play to look around the solar system.",
-    images: [X_CARD_THUMBNAIL],
-    players: {
-      playerUrl: `${site}/embed`,
-      streamUrl: "",
-      width: 640,
-      height: 640,
-    },
+    site: "@OrbitExplore",
+    title: cardTitle,
+    description: cardDescription,
+    images: [thumbnail],
+    // Next.js 16 always emits twitter:player:stream when players are set.
+    players: [],
+  },
+  other: {
+    "twitter:player": `${site}/embed`,
+    "twitter:player:width": "640",
+    "twitter:player:height": "640",
   },
   openGraph: {
-    title: "Orbit — fly the solar system",
-    description: "Press play to look around the solar system.",
-    images: [{ url: X_CARD_THUMBNAIL, width: 1280, height: 1280, alt: "Earth" }],
+    title: cardTitle,
+    description: cardDescription,
+    images: [{ url: thumbnail, width: 1280, height: 1280, alt: "Earth" }],
     url: `${site}/x`,
   },
 };
